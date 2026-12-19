@@ -8,6 +8,9 @@ usar las inejecuciones del fondo de salario para incentivar la estabilidad de la
 los criterios de reparto**: cada unidad los aprueba en su reglamento interno (Consejo de Dirección, sindicato y
 asamblea de trabajadores). Por eso los pesos y las escalas son configurables.
 
+Guía de uso completa para el usuario final: [`docs/Guia_de_uso.pdf`](docs/Guia_de_uso.pdf) (fuente en
+[`docs/GUIA_DE_USO.md`](docs/GUIA_DE_USO.md)).
+
 ## Cómo se calcula
 
 1. **Monto por área.** Por cada cargo: `(vacantes + temporalmente vacantes) × salario × meses inejecutados`.
@@ -142,10 +145,17 @@ xvfb-run -a .venv/bin/pytest    # (opcional) con una pantalla virtual, para ejec
 
 ```bash
 .venv/bin/pip install pyinstaller
-.venv/bin/pyinstaller --onedir --windowed --name FondoSalario --paths src src/fondo_salario/__main__.py
+.venv/bin/pyinstaller --onedir --windowed --name FondoSalario --paths src \
+  --add-data "src/fondo_salario/assets:fondo_salario/assets" src/fondo_salario/__main__.py
+cp packaging/LEEME.txt "docs/Guia_de_uso.pdf" dist/FondoSalario/
 dist/FondoSalario/FondoSalario                       # ejecutarlo
 dist/FondoSalario/FondoSalario --selftest            # abre y cierra la ventana: comprueba que arranca
 ```
+
+El icono de la ventana y del ejecutable y la paleta de colores salen de `src/fondo_salario/assets/` y
+`src/fondo_salario/ui/theme.py`. Para regenerar el icono: `.venv/bin/python packaging/make_icon.py` (necesita
+Pillow en el entorno de desarrollo). Para regenerar la guía: `.venv/bin/python packaging/build_guide.py`
+(necesita Chromium instalado; el PDF se versiona en `docs/`).
 
 > **El `.exe` de Windows no se puede compilar desde Linux.** PyInstaller solo genera ejecutables
 > del sistema donde se ejecuta. Para Windows se compila automáticamente en GitHub (ver abajo) y no hace falta
@@ -159,6 +169,7 @@ Se descarga desde la última [release](../../releases/latest) (o desde *Actions 
 
 1. Extrae **toda** la carpeta del `.zip` (clic derecho → Extraer todo).
 2. Abre la carpeta `FondoSalario` y haz doble clic en `FondoSalario.exe`. No necesita instalación ni internet.
+   Junto al ejecutable van `LEEME.txt` y `Guia de uso.pdf`.
 
 Se entrega como carpeta y no como un único `.exe` porque los ejecutables de un solo archivo sin firmar son
 borrados con frecuencia por el antivirus. Aun así, al no estar firmado digitalmente, Windows puede mostrar
@@ -173,8 +184,11 @@ pytest
 ruff check src tests
 ```
 
-Estructura: `domain` (reglas de cálculo, sin dependencias), `persistence` (SQLite), `export` (Excel),
-`importers`, `ui` (tkinter). Diseño completo en [`docs/SPEC.md`](docs/SPEC.md).
+Estructura: `domain` (reglas de cálculo, sin dependencias), `persistence` (SQLite), `export` (Excel y Word),
+`importers`, `ui` (tkinter; `theme.py` paleta de colores) y `assets/` (icono). `docs/` tiene `SPEC.md`, la guía
+de uso (`GUIA_DE_USO.md` y `Guia_de_uso.pdf`); `packaging/` tiene `LEEME.txt` y los scripts de build del icono y
+de la guía. En la copia de trabajo local, `documentos/` guarda los documentos de referencia (`.docx`, `.xlsx`) y
+`proyectos/` los archivos `.fsal` de ejemplo o respaldo; ambas están fuera de git.
 
 ## Privacidad
 

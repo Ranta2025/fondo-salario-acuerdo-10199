@@ -29,11 +29,12 @@ jobs:
       - name: Check tkinter is available
         run: python -c "import struct, tkinter; print('tk', tkinter.TkVersion, struct.calcsize('P')*8, 'bit')"
       - name: Build application folder
-        run: pyinstaller --onedir --windowed --name FondoSalario --paths src src/fondo_salario/__main__.py
+        run: pyinstaller --onedir --windowed --name FondoSalario --paths src --icon src/fondo_salario/assets/icon.ico --add-data "src/fondo_salario/assets;fondo_salario/assets" src/fondo_salario/__main__.py
       - name: Package zip
         shell: pwsh
         run: |
           Copy-Item packaging/LEEME.txt dist/FondoSalario/LEEME.txt
+          Copy-Item docs/Guia_de_uso.pdf "dist/FondoSalario/Guia de uso.pdf"
           Compress-Archive -Path dist/FondoSalario -DestinationPath dist/FondoSalario-windows.zip
       - name: Smoke-test the packaged application
         shell: pwsh

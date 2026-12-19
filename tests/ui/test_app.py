@@ -622,3 +622,24 @@ def test_new_worker_days_default_to_months_times_expected_days_and_stay_editable
     tab.tree.selection_set(str(window.ctl.project.workers[0].id))
     tab.edit()
     assert seen[-1]["days"] == 55  # the stored value: the default can be changed
+
+
+def test_icon_assets_exist_and_the_bundled_path_is_preferred(tmp_path, monkeypatch):
+    assert app_module.asset_path("icon.png").is_file()
+    assert app_module.asset_path("icon.ico").is_file()
+    bundled = tmp_path / "meipass"
+    folder = bundled / "fondo_salario" / "assets"
+    folder.mkdir(parents=True)
+    icon = folder / "icon.png"
+    icon.write_bytes(b"png")
+    monkeypatch.setattr(app_module.sys, "_MEIPASS", str(bundled), raising=False)
+    assert app_module.asset_path("icon.png") == icon
+
+
+def test_window_loads_the_icon_and_uses_the_palette(window):
+    assert window._icon_image.width() > 0 and window._icon_image.height() > 0
+    assert str(window.cget("background")) == app_module.PALETTE["bg"]
+    issues = window.tabs["4. Resultados"].issues
+    assert str(issues.cget("background")) == app_module.PALETTE["issues_bg"]
+    odd = window.tabs["3. Trabajadores"].tree.tag_configure("odd", "background")
+    assert str(odd) == app_module.COLOR_STRIPE

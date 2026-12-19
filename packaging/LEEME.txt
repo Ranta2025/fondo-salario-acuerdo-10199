@@ -4,6 +4,7 @@ COMO USAR
 1. Extraiga TODA la carpeta del .zip (clic derecho > Extraer todo). No ejecute el programa desde dentro del zip.
 2. Abra la carpeta FondoSalario y haga doble clic en FondoSalario.exe.
 3. El programa usa un solo proyecto y guarda solo cada cambio: al abrirlo ya esta listo para usar. Si ya tenia un proyecto (.fsal), pulse "Cargar proyecto..." una vez; despues se abre siempre ese mismo. Use "Guardar una copia" para una copia de seguridad.
+4. "Guia de uso.pdf" (en esta misma carpeta) explica paso a paso como funciona todo: parametros, areas y cargos, trabajadores, resultados, exportaciones e impresion.
 
 Funciona sin internet y no necesita instalar nada. Sirve para Windows de 32 y de 64 bits (Windows 8.1, 10 y 11).
 

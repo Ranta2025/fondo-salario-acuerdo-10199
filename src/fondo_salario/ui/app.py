@@ -27,22 +27,38 @@ from fondo_salario.ui.controller import (
     resolve_distribute,
 )
 from fondo_salario.ui.forms import Field, ask_form
+from fondo_salario.ui.theme import (
+    COLOR_AREA,
+    COLOR_HINT,
+    COLOR_OK,
+    COLOR_STRIPE,
+    COLOR_WARN,
+    FONT_SIZE,
+    PALETTE,
+    apply_style,
+)
 
 APP_TITLE = "Fondo de salario — Acuerdo 10199/2025"
 FILETYPES = [("Proyecto de fondo de salario", "*.fsal")]
 DEFAULT_PROJECT_NAME = "fondo-de-salario.fsal"
 POINTER_NAME = "proyecto.txt"
 ROMANS = [to_roman(n) for n in range(1, 26)]
-FONT_SIZE = 12
 
 # Contribution grades of the regulation («Rafelito 3»); grade 1 (not in its table) means no bonus.
 CONTRIBUTION_NAMES = {5: "Excepcional", 4: "Bueno", 3: "Satisfactorio", 2: "Regular", 1: "Sin bonificación"}
 
-COLOR_STRIPE = "#eef2f7"
-COLOR_AREA = "#d9e2ef"
-COLOR_OK = "#1b6e2d"
-COLOR_WARN = "#b00020"
-COLOR_HINT = "#4a4a4a"
+
+def asset_path(name: str) -> Path:
+    """File under the package assets; also when PyInstaller bundles them in _MEIPASS."""
+    candidates: list[Path] = []
+    bundled = getattr(sys, "_MEIPASS", None)
+    if bundled:
+        candidates.append(Path(bundled) / "fondo_salario" / "assets" / name)
+    candidates.append(Path(__file__).resolve().parent.parent / "assets" / name)
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return candidates[-1]
 
 
 def app_data_dir() -> Path:
@@ -142,32 +158,6 @@ def parse_bands(text: str, label: str):
 
 
 # -- look and feel ----------------------------------------------------------------------
-def apply_style(root: tk.Tk) -> None:
-    """Bigger fonts, taller rows and roomy buttons so everything is easy to read and to click."""
-    for name in ("TkDefaultFont", "TkTextFont", "TkMenuFont", "TkHeadingFont", "TkCaptionFont"):
-        tkfont.nametofont(name).configure(size=FONT_SIZE)
-    style = ttk.Style(root)
-    if sys.platform != "win32" and "clam" in style.theme_names():
-        style.theme_use("clam")
-    family = tkfont.nametofont("TkDefaultFont").actual("family")
-    bold = (family, FONT_SIZE, "bold")
-    style.configure("Treeview", rowheight=36)
-    style.configure("Treeview.Heading", font=bold, padding=(6, 8))
-    style.configure("Compact.Treeview", rowheight=30)
-    style.configure("Compact.Treeview.Heading", font=bold, padding=(6, 6))
-    style.configure("TButton", padding=(14, 9))
-    style.configure("Primary.TButton", font=bold, padding=(18, 10))
-    style.configure("Toolbar.TButton", font=bold, padding=(16, 10))
-    style.configure("TNotebook.Tab", font=bold, padding=(24, 12))
-    style.configure("TEntry", padding=5)
-    style.configure("TCombobox", padding=5)
-    style.configure("Title.TLabel", font=(family, FONT_SIZE + 4, "bold"))
-    style.configure("Hint.TLabel", foreground=COLOR_HINT)
-    style.configure("Status.TLabel", padding=(10, 6))
-    style.configure("Big.TLabel", font=(family, FONT_SIZE + 2, "bold"))
-    root.option_add("*TCombobox*Listbox.font", (family, FONT_SIZE))
-
-
 def problems_text(skipped: list[str]) -> str:
     if not skipped:
         return ""
@@ -286,8 +276,13 @@ def make_tree(
     tree.tag_configure("odd", background=COLOR_STRIPE)
     tree.tag_configure("area", background=COLOR_AREA)
     family = tkfont.nametofont("TkDefaultFont").actual("family")
-    tree.tag_configure("total", background=COLOR_AREA, font=(family, FONT_SIZE, "bold"))
-    tree.tag_configure("zero", foreground="#777777")
+    tree.tag_configure(
+        "total",
+        background=COLOR_AREA,
+        foreground=PALETTE["primary_dark"],
+        font=(family, FONT_SIZE, "bold"),
+    )
+    tree.tag_configure("zero", foreground=PALETTE["zero"])
     return tree
 
 
@@ -1074,7 +1069,14 @@ class ResultsTab(ttk.Frame):
         )
         box = ttk.Frame(self)
         box.pack(fill="both", expand=True, pady=(4, 0))
-        self.issues = tk.Text(box, height=3, wrap="word", state="disabled", background="#fff8e1")
+        self.issues = tk.Text(
+            box,
+            height=3,
+            wrap="word",
+            state="disabled",
+            background=PALETTE["issues_bg"],
+            foreground=PALETTE["ink"],
+        )
         scroll = ttk.Scrollbar(box, orient="vertical", command=self.issues.yview)
         self.issues.configure(yscrollcommand=scroll.set)
         self.issues.pack(side="left", fill="both", expand=True)
@@ -1115,6 +1117,7 @@ class App(tk.Tk):
         super().__init__()
         apply_style(self)
         self.title(APP_TITLE)
+        self._set_icon()
         self.geometry("1280x760")
         self.minsize(1000, 640)
         self._maximize()
@@ -1143,6 +1146,23 @@ class App(tk.Tk):
             self.open_project(project_path)
         else:
             self.open_start_project()
+
+    def _set_icon(self) -> None:
+        """Window and taskbar icon from the bundled assets; never fatal if Tk refuses it."""
+        try:
+            png = asset_path("icon.png")
+            if png.is_file():
+                self._icon_image = tk.PhotoImage(file=str(png))
+                self.iconphoto(True, self._icon_image)
+        except tk.TclError:
+            pass
+        if sys.platform.startswith("win"):
+            try:
+                ico = asset_path("icon.ico")
+                if ico.is_file():
+                    self.iconbitmap(str(ico))
+            except tk.TclError:
+                pass
 
     def _maximize(self) -> None:
         try:
