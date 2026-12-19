@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from fondo_salario.domain.calculation import CalculationResult
-from fondo_salario.domain.models import Position
+from fondo_salario.domain.models import Position, Settings
 
 
 @dataclass(frozen=True)
@@ -69,3 +69,19 @@ def worker_totals(result: CalculationResult) -> WorkerTotals:
         coefficient=sum((r.coefficient for r in result.workers), Decimal(0)),
         amount=sum((r.amount for r in result.workers), Decimal(0)),
     )
+
+
+def results_summary(settings: Settings, result: CalculationResult) -> tuple[str, bool]:
+    """Summary line of «Resultados» (text, balanced); the Excel «Totales» sheet prints the same line."""
+    workers = worker_totals(result)
+    total = settings.total_amount
+    balanced = total > 0 and result.distributed == total
+    if total <= 0:
+        verdict = "⚠ Falta el monto real a distribuir (Paso 1)"
+    else:
+        verdict = "✓ Cuadra" if balanced else "⚠ No cuadra"
+    text = (
+        f"A distribuir: {total:,.2f}     Repartido: {result.distributed:,.2f}"
+        f"     Cobran: {workers.paid} de {workers.workers}     {verdict}"
+    )
+    return text, balanced

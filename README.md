@@ -32,7 +32,7 @@ Los pesos (25/40/20/15) y las escalas por defecto siguen el documento «Rafelito
 
 ## Uso
 
-1. **Parámetros**: monto real a distribuir, meses a pagar, pesos y escalas.
+1. **Parámetros**: monto real a distribuir, meses a pagar, días esperados por mes, pesos y escalas.
 2. **Áreas y cargos**: crea las áreas y sus cargos, o impórtalos desde Excel/CSV (ver «Importar» abajo). En cada
    cargo indica plazas aprobadas, vacantes, temporalmente vacantes, vacantes a distribuir, salario y meses.
    La tabla muestra el subtotal de cada área y, abajo, una fila **TOTAL** con la suma de todas las columnas
@@ -40,12 +40,15 @@ Los pesos (25/40/20/15) y las escalas por defecto siguen el documento «Rafelito
 3. **Trabajadores**: agrega, edita o elimina trabajadores, o impórtalos desde Excel/CSV. La lista está agrupada por
    área y cada área muestra la **suma de los coeficientes** y el **monto a cobrar** de sus trabajadores (ábrela
    para ver el coeficiente y el monto de cada uno).
+   Al agregar un trabajador, **Días** trae por defecto *Meses a pagar × Días esperados por mes* (Paso 1);
+   puede cambiarlo si trabajó otra cantidad de días.
    Por defecto entran **sin derecho a cobro**: el derecho es solo para quienes asumen las tareas de una plaza
    vacante. Márcalo con «Dar derecho a cobro» (puedes seleccionar varios a la vez) o quítalo con «Quitar derecho a cobro».
 4. **Resultados**: dos tablas de totales (áreas y cargos; trabajadores: cuántos hay, cuántos cobran, suma de
    coeficientes y monto repartido), el aviso de si cuadra y las observaciones. El detalle por área y por trabajador
    está en los pasos 2 y 3. Pulsa **Exportar a Excel** para generar el informe
-   (montos por área, coeficientes por trabajador, las dos tablas de totales de Resultados, pre-nómina y parámetros usados), listo para imprimir.
+   (montos por área, coeficientes por trabajador, la hoja **Totales** con las dos tablas, el resumen de si cuadra
+   y las observaciones, pre-nómina y parámetros usados), listo para imprimir.
    **Diagnóstico (Word)…** genera el documento para firmar: plantilla aprobada y vacante, el porcentaje que
    representan las vacantes, el listado de vacantes y vacantes temporales, el monto real y los trabajadores
    beneficiados por área, con los espacios de firma del Departamento Administrativo y de los grupos de Recursos
@@ -55,7 +58,7 @@ Los pesos (25/40/20/15) y las escalas por defecto siguen el documento «Rafelito
 
 Para empezar de cero con una plantilla nueva: **Vaciar trabajadores** (paso 3) borra solo la lista de trabajadores, y
 **Vaciar todo** (paso 2) borra áreas, cargos y trabajadores. También están en el menú Archivo. Piden confirmación,
-no tocan los parámetros del paso 1 y, como todo cambio, no se guardan hasta que pulses **Guardar**.
+no tocan los parámetros del paso 1 y, como todo cambio, se guardan al momento.
 
 ### Importar desde Excel o CSV
 
@@ -71,13 +74,16 @@ y 3, o menú Archivo) para obtener un Excel con las hojas y los títulos correct
 - **Solo agrega lo nuevo**: un trabajador que ya existe (mismo carné o mismo nombre) o un cargo que ya existe (misma
   área y cargo) **no se toca**. Nada se borra ni se pregunta fila por fila; antes de agregar se muestra un resumen
   para confirmar.
+- Si «Días» queda vacío, se usa *Meses a pagar × Días esperados por mes* de Parámetros; si trae un valor, se respeta.
 - Las filas con problemas (falta el nombre, grupo que no es romano, área que no existe…) se listan con su número de
   fila y el resto se importa. Importe primero «Áreas y cargos» y después «Trabajadores».
 - El informe que exporta el programa **ya trae estas dos hojas** con la misma estructura: sirve para cargar los datos
   en otro proyecto (por ejemplo, el del próximo período).
 
-Todo se guarda automáticamente en el archivo del proyecto (`.fsal`). Para el próximo período usa
-**Archivo → Guardar una copia** y trabaja sobre la copia.
+La aplicación trabaja siempre con **un solo proyecto**: la primera vez lo crea sola y lo abre directamente cada vez
+que se inicia, sin preguntar. Cada cambio se guarda al momento. Si ya tienes un proyecto de antes (`.fsal`), usa
+**Cargar proyecto…** una sola vez: a partir de ahí se abre ese mismo cada vez que entras. Para una copia de seguridad o
+para el próximo período usa **Archivo → Guardar una copia**.
 
 ## Abrirlo y compilarlo en tu PC (Linux)
 
@@ -92,8 +98,8 @@ Necesitas Python 3.10 o superior **con tkinter**:
 ### Abrir el programa (lo más rápido)
 
 ```bash
-./abrir.sh                     # la primera vez crea el entorno e instala; después abre directo
-./abrir.sh mi-proyecto.fsal    # abre directamente un proyecto guardado
+./abrir.sh                     # la primera vez crea el entorno e instala; después abre tu proyecto
+./abrir.sh mi-proyecto.fsal    # abre directamente ese proyecto (sin cambiar el que se abre siempre)
 ./probar.sh                    # (opcional) pruebas + análisis de código
 ```
 
@@ -119,8 +125,8 @@ python3 -m venv .venv
 **2. Abrir el programa** (usa siempre el código actual, sin compilar)
 
 ```bash
-.venv/bin/python -m fondo_salario                    # te pregunta si abrir o crear un proyecto
-.venv/bin/python -m fondo_salario mi-proyecto.fsal   # abre directamente un proyecto
+.venv/bin/python -m fondo_salario                    # abre siempre tu proyecto (lo crea solo la primera vez)
+.venv/bin/python -m fondo_salario mi-proyecto.fsal   # abre directamente ese proyecto
 ```
 
 **3. Comprobar que todo funciona**

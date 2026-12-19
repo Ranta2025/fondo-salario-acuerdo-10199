@@ -64,7 +64,7 @@ weights not summing to 1; worker with missing/invalid data; total distributed !=
 A worker's area comes from `area_id`. Required verification: sum of all worker amounts == total_amount.
 
 ## Persistence
-One project = one SQLite file (extension `.fsal`). Menu: New / Open / Save as. Tables: settings (single row),
+One project = one SQLite file (extension `.fsal`). Menu: Load / Save as (single persistent project, autosave). Tables: settings (single row),
 areas, positions, workers. Schema version in `PRAGMA user_version` with simple forward migrations.
 Repository interface lives in `domain` (a Protocol); SQLite implementation in `persistence`.
 
@@ -113,3 +113,29 @@ One predefined structure, identical to the tables of the program; the file must 
   dependencies: date, standard introduction, approved/vacant/temporary staffing, % that the vacancies (permanent +
   temporary) represent of the approved staff, vacancy list, real amount and number of beneficiaries (workers who
   collect more than 0), beneficiaries by area with subtotals, conclusion and three signature lines.
+
+## «Mejoramiento necesario» specifications (iteration 8)
+- Parámetros shows «Meses a pagar» and «Días esperados por mes»; both are editable and persist in `Settings`
+  (`months_paid`, `expected_days_per_month`).
+- Workers: a new worker's «Días» is prefilled with `months_paid × expected_days_per_month` from Parámetros and stays
+  editable; editing a worker keeps the stored `days_worked`. An imported worker with a blank «Días» takes the same
+  default; a value in the file is respected. Without a default (direct `read_workers` call) the column is required.
+  The rule lives in `Settings.default_days`; `read_workers` rejects a `default_days` outside 0..10000.
+- Results (step 4): everything the screen shows is in the Excel report's «Totales» sheet, print-ready (A4): the two
+  totals tables, the summary line (A distribuir / Repartido / Cobran / verdict) and the observations block. The summary
+  and observations text come from `domain.totals.results_summary` and `messages.describe_observations`, shared by the
+  screen and the report.
+
+## Single persistent project (iteration 9)
+- Startup with no argument opens the app's one project without any dialog: the last project loaded with «Cargar
+  proyecto…» if its file still exists, else `<app data dir>/fondo-de-salario.fsal`, created automatically on first
+  run. App data dir: `%APPDATA%\FondoSalario` on Windows, `$XDG_DATA_HOME/fondo-salario` (or
+  `~/.local/share/fondo-salario`) elsewhere; `FONDO_SALARIO_DATA_DIR` overrides it (used by tests).
+- Projects open with `ProjectStore(path, autosave=True)`: every change is committed immediately, closing never asks to
+  save and there is no «Nuevo proyecto» action. «Guardar una copia…» remains for backups and the next period;
+  «Guardar»/Ctrl+S still applies typed Parámetros values.
+- «Cargar proyecto…» (toolbar and Archivo) opens an existing `.fsal` and remembers it in `proyecto.txt` under the app
+  data dir; later launches open that same file. A path argument on the command line opens that file for the session
+  without changing the remembered one. Reading the pointer is fault tolerant (an unreadable or corrupt pointer falls
+  back to the app's own project) and writing it is best effort (a failed write never stops the loaded project from
+  opening).

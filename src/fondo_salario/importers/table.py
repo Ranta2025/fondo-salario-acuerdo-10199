@@ -216,8 +216,14 @@ def _text_amount(text: str) -> str:
     return text.replace(",", ".")
 
 
-def read_workers(path: str | Path) -> ReadResult:
-    """Rows of the «Trabajadores» table; rows that break the rules go to `errors`."""
+def read_workers(path: str | Path, default_days: int | None = None) -> ReadResult:
+    """Rows of the «Trabajadores» table; rows that break the rules go to `errors`.
+
+    A blank «Días» takes `default_days` when it is given (the app passes Meses a pagar ×
+    Días esperados por mes); without it the column stays required.
+    """
+    if default_days is not None and not 0 <= default_days <= 10_000:
+        raise ValueError("los días por defecto deben ser un entero entre 0 y 10000")
     table = _load(Path(path), WORKERS_SHEET)
     cols = _columns(table, WORKERS_COLUMNS, "trabajadores")
     result = ReadResult()
@@ -235,6 +241,7 @@ def read_workers(path: str | Path) -> ReadResult:
             area = clean(cell("Área"))
             if not area:
                 raise ValueError("falta el área")
+            days = _number(cell("Días"), "los días", 0, 10_000, required=default_days is None)
             result.rows.append(
                 WorkerRow(
                     line,
@@ -244,7 +251,7 @@ def read_workers(path: str | Path) -> ReadResult:
                     clean(cell("Cargo")),
                     _group(cell("Grupo")),
                     _number(cell("Antigüedad"), "la antigüedad", 0, 60),
-                    _number(cell("Días"), "los días", 0, 10_000),
+                    default_days if days is None else days,
                     _number(cell("Contribución"), "la contribución", 1, 5),
                     _yes_no(cell("Derecho a cobro")),
                 )
@@ -444,8 +451,9 @@ INSTRUCTIONS = [
     "(mismo carné o mismo nombre; "
     "misma área y cargo) no se cambia.",
     "",
-    "Hoja «Trabajadores» (todas las columnas son obligatorias salvo Carné, Cargo y Derecho a cobro):",
-    "  Grupo: número romano de I a XXV.   Antigüedad: años (entero).   Días: días trabajados en el período.",
+    "Hoja «Trabajadores» (todas las columnas son obligatorias salvo Carné, Cargo, Derecho a cobro y Días):",
+    "  Grupo: número romano de I a XXV.   Antigüedad: años (entero).",
+    "  Días: días trabajados en el período (si queda vacío, se usa Meses a pagar × Días esperados por mes).",
     "  Contribución: 5 Excepcional, 4 Bueno, 3 Satisfactorio, 2 Regular, 1 Sin bonificación.",
     "  Derecho a cobro: Sí o No (si queda vacío, No).",
     "",

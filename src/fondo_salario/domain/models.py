@@ -24,6 +24,11 @@ class Settings:
     seniority_bands: Bands = DEFAULT_SENIORITY_BANDS
 
     @property
+    def default_days(self) -> int:
+        """Days expected in the paid period: months to pay × expected days per month."""
+        return self.months_paid * self.expected_days_per_month
+
+    @property
     def weights_sum(self) -> Decimal:
         return (
             self.weight_time + self.weight_responsibility + self.weight_seniority + self.weight_contribution

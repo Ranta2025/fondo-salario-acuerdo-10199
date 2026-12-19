@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Abre el programa desde el código fuente. La primera vez crea el entorno (.venv) e instala lo necesario.
-# Uso:  ./abrir.sh                  (te pregunta si abrir o crear un proyecto)
+# Uso:  ./abrir.sh                  (abre tu proyecto; lo crea solo la primera vez)
 #       ./abrir.sh mi-proyecto.fsal (abre directamente ese proyecto)
 set -euo pipefail
 cd "$(dirname "$0")"

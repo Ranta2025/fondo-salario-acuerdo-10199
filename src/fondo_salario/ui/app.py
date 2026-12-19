@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import sqlite3
 import sys
 import tkinter as tk
 from decimal import Decimal, InvalidOperation
@@ -11,10 +13,10 @@ from tkinter import font as tkfont
 
 from fondo_salario.domain.models import Position, Settings, Worker
 from fondo_salario.domain.scales import parse_roman
-from fondo_salario.domain.totals import area_totals, structure_totals, worker_totals
+from fondo_salario.domain.totals import area_totals, results_summary, structure_totals, worker_totals
 from fondo_salario.export.excel_report import to_roman
 from fondo_salario.importers.table import ImportFormatError, StructurePlan, WorkersPlan
-from fondo_salario.messages import describe
+from fondo_salario.messages import describe_observations
 from fondo_salario.persistence.sqlite_repo import AreaInUseError, ProjectStore
 from fondo_salario.ui.controller import (
     Controller,
@@ -28,6 +30,8 @@ from fondo_salario.ui.forms import Field, ask_form
 
 APP_TITLE = "Fondo de salario — Acuerdo 10199/2025"
 FILETYPES = [("Proyecto de fondo de salario", "*.fsal")]
+DEFAULT_PROJECT_NAME = "fondo-de-salario.fsal"
+POINTER_NAME = "proyecto.txt"
 ROMANS = [to_roman(n) for n in range(1, 26)]
 FONT_SIZE = 12
 
@@ -39,6 +43,45 @@ COLOR_AREA = "#d9e2ef"
 COLOR_OK = "#1b6e2d"
 COLOR_WARN = "#b00020"
 COLOR_HINT = "#4a4a4a"
+
+
+def app_data_dir() -> Path:
+    """Folder that holds the app's own project and the pointer to the last loaded project."""
+    override = os.environ.get("FONDO_SALARIO_DATA_DIR")
+    if override:
+        return Path(override)
+    if sys.platform.startswith("win"):
+        base = os.environ.get("APPDATA")
+        return (Path(base) if base else Path.home() / "AppData" / "Roaming") / "FondoSalario"
+    base = os.environ.get("XDG_DATA_HOME")
+    return (Path(base) if base else Path.home() / ".local" / "share") / "fondo-salario"
+
+
+def default_project_path() -> Path:
+    return app_data_dir() / DEFAULT_PROJECT_NAME
+
+
+def remembered_project() -> Path:
+    """The project opened on start: the last one loaded, if it still exists; else the app's own."""
+    pointer = app_data_dir() / POINTER_NAME
+    try:
+        if pointer.is_file():
+            text = pointer.read_text(encoding="utf-8").strip()
+            if text and Path(text).is_file():
+                return Path(text)
+    except (OSError, UnicodeDecodeError, ValueError):
+        pass  # unreadable or corrupt pointer: fall back to the app's own project
+    return default_project_path()
+
+
+def remember_project(path: str | Path) -> None:
+    """Best effort: failing to store the pointer must never stop a project from opening."""
+    try:
+        data = app_data_dir()
+        data.mkdir(parents=True, exist_ok=True)
+        (data / POINTER_NAME).write_text(str(Path(path).resolve()), encoding="utf-8")
+    except (OSError, ValueError):
+        pass
 
 
 def contribution_label(grade: int) -> str:
@@ -873,7 +916,7 @@ class WorkersTab(ttk.Frame):
     def add(self) -> None:
         s = self.app.ctl.project.settings
         initial = {
-            "days": s.expected_days_per_month * s.months_paid,
+            "days": s.default_days,
             "years": 0,
             "contribution": contribution_label(3),
             "eligible": False,  # granted by hand
@@ -1057,20 +1100,11 @@ class ResultsTab(ttk.Frame):
             values=(w.workers, w.entitled, w.paid, f"{w.coefficient:.2f}", money_text(w.amount)),
             tags=("total",),
         )
-        total = ctl.project.settings.total_amount
-        balanced = total > 0 and result.distributed == total
-        if total <= 0:
-            verdict = "     ⚠ Falta el monto real a distribuir (Paso 1)"
-        else:
-            verdict = "     ✓ Cuadra" if balanced else "     ⚠ No cuadra"
-        self.summary.configure(
-            text=f"A distribuir: {money_text(total)}     Repartido: {money_text(result.distributed)}"
-            f"     Cobran: {w.paid} de {w.workers}" + verdict,
-            foreground=COLOR_OK if balanced else COLOR_WARN,
-        )
+        summary, balanced = results_summary(ctl.project.settings, result)
+        self.summary.configure(text=summary, foreground=COLOR_OK if balanced else COLOR_WARN)
         self.issues.configure(state="normal")
         self.issues.delete("1.0", "end")
-        lines = [f"⚠ {describe(i)}" for i in result.issues] or ["Sin observaciones: los cálculos cuadran."]
+        lines = describe_observations(result.issues)
         self.issues.insert("1.0", "\n".join(lines))
         self.issues.configure(state="disabled")
 
@@ -1107,7 +1141,7 @@ class App(tk.Tk):
         if project_path:
             self.open_project(project_path)
         else:
-            self.after(150, self.start_prompt)
+            self.open_start_project()
 
     def _maximize(self) -> None:
         try:
@@ -1123,8 +1157,7 @@ class App(tk.Tk):
         bar = ttk.Frame(self, padding=(12, 8))
         bar.pack(fill="x")
         for text, command in [
-            ("Nuevo proyecto", self.new_project),
-            ("Abrir", self.ask_open_project),
+            ("Cargar proyecto…", self.ask_open_project),
             ("Guardar", self.save),
             ("Guardar una copia", self.save_copy),
         ]:
@@ -1153,8 +1186,7 @@ class App(tk.Tk):
     def _build_menu(self) -> None:
         menu = tk.Menu(self)
         file_menu = tk.Menu(menu, tearoff=False)
-        file_menu.add_command(label="Nuevo proyecto…", command=self.new_project)
-        file_menu.add_command(label="Abrir proyecto…", command=self.ask_open_project)
+        file_menu.add_command(label="Cargar proyecto…", command=self.ask_open_project)
         file_menu.add_command(label="Guardar        Ctrl+S", command=self.save)
         file_menu.add_command(label="Guardar una copia…", command=self.save_copy)
         file_menu.add_command(label="Exportar a Excel…", command=self.export)
@@ -1211,19 +1243,10 @@ class App(tk.Tk):
         return True
 
     # -- project lifecycle ----------------------------------------------------------------
-    def start_prompt(self) -> None:
-        answer = messagebox.askyesnocancel(
-            APP_TITLE,
-            "¿Quiere abrir un proyecto que ya tiene guardado?\n\n"
-            "Sí: abrir uno existente\nNo: crear un proyecto nuevo\nCancelar: salir",
-            parent=self,
-        )
-        if answer is None:
-            self.destroy()
-        elif answer:
-            self.ask_open_project(exit_on_cancel=True, check_unsaved=False)
-        else:
-            self.new_project(exit_on_cancel=True, check_unsaved=False)
+    def open_start_project(self) -> None:
+        """Open the one project the app uses: the remembered one, or its own (created on first run)."""
+        if not self.open_project(remembered_project()):
+            self.open_project(default_project_path())
 
     def confirm_leave(self) -> bool:
         """Ask what to do with unsaved changes; False means the user cancelled."""
@@ -1245,44 +1268,32 @@ class App(tk.Tk):
         self.ctl.discard()
         return True
 
-    def new_project(self, exit_on_cancel: bool = False, check_unsaved: bool = True) -> None:
-        if check_unsaved and not self.confirm_leave():
+    def ask_open_project(self) -> None:
+        if not self.confirm_leave():
             return
-        path = filedialog.asksaveasfilename(
-            parent=self,
-            title="Crear proyecto nuevo",
-            defaultextension=".fsal",
-            initialfile="fondo-de-salario.fsal",
-            filetypes=FILETYPES,
-        )
-        self._finish_pick(path, exit_on_cancel)
-
-    def ask_open_project(self, exit_on_cancel: bool = False, check_unsaved: bool = True) -> None:
-        if check_unsaved and not self.confirm_leave():
-            return
-        path = filedialog.askopenfilename(parent=self, title="Abrir proyecto", filetypes=FILETYPES)
-        self._finish_pick(path, exit_on_cancel)
-
-    def _finish_pick(self, path: str, exit_on_cancel: bool) -> None:
+        path = filedialog.askopenfilename(parent=self, title="Cargar proyecto", filetypes=FILETYPES)
         if path:
-            self.open_project(path)
-        elif exit_on_cancel and self.ctl is None:
-            self.destroy()
+            self.open_project(path, remember=True)
 
-    def open_project(self, path: str | Path) -> None:
+    def open_project(self, path: str | Path, remember: bool = False) -> bool:
+        """Open a project with autosave; `remember` makes it the one opened on every start."""
         try:
-            store = ProjectStore(path, autosave=False)
-        except (ValueError, OSError) as error:
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+            store = ProjectStore(path, autosave=True)
+        except (ValueError, OSError, sqlite3.Error) as error:
             messagebox.showerror(APP_TITLE, f"No se pudo abrir el proyecto:\n{error}", parent=self)
-            return
+            return False
         if self.store:
             self.store.close()
         self.store, self.ctl = store, Controller(store)
         self.project_path = Path(path)
+        if remember:
+            remember_project(self.project_path)
         self.tabs["1. Parámetros"].edited = False
         self._current_tab = None
         self.notebook.select(0)
         self.changed()
+        return True
 
     def save(self) -> bool:
         if self.ctl is None:

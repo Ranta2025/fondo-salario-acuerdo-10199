@@ -30,10 +30,6 @@ def window(tmp_path, monkeypatch):
         pass
 
 
-def ask(monkeypatch, answer):
-    monkeypatch.setattr(app_module.messagebox, "askyesnocancel", lambda *a, **k: answer)
-
-
 def reopen(path):
     with ProjectStore(path) as store:
         return store.load()
@@ -44,29 +40,18 @@ def test_opens_with_four_steps_and_visible_file_controls(window):
     assert window.status.cget("text").endswith("Todo guardado")
 
 
-def test_closing_with_changes_asks_and_cancel_keeps_window_open(window, monkeypatch):
+def test_changes_are_persisted_automatically_without_asking(window, monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("autosave must not ask to save")
+
+    monkeypatch.setattr(app_module.messagebox, "askyesnocancel", boom)
     window.ctl.add_area("Nueva")
     window.update_status()
-    assert "sin guardar" in window.status.cget("text")
-    ask(monkeypatch, None)  # Cancelar
-    window.on_close()
-    assert window.winfo_exists()
-
-
-def test_closing_and_saving_persists_changes(window, monkeypatch):
-    window.ctl.add_area("Nueva")
-    ask(monkeypatch, True)  # Sí
+    assert "sin guardar" not in window.status.cget("text")
+    assert window.status.cget("text").endswith("Todo guardado")
     path = window.project_path
     window.on_close()
     assert [a.name for a in reopen(path).areas] == ["Dir", "Nueva"]
-
-
-def test_closing_without_saving_discards_changes(window, monkeypatch):
-    window.ctl.add_area("Nueva")
-    ask(monkeypatch, False)  # No
-    path = window.project_path
-    window.on_close()
-    assert [a.name for a in reopen(path).areas] == ["Dir"]
 
 
 def test_closing_with_nothing_pending_does_not_ask(window, monkeypatch):
@@ -509,3 +494,126 @@ def test_results_summary_line_keeps_its_text_and_colour(window):
         == "A distribuir: 1,000.00     Repartido: 1,000.00     Cobran: 2 de 3     ✓ Cuadra"
     )
     assert str(summary.cget("foreground")) == app_module.COLOR_OK
+
+
+def test_parameters_include_months_and_expected_days_and_save_them(window):
+    params = window.tabs["1. Parámetros"]
+    assert (params.vars["months"].get(), params.vars["days"].get()) == ("3", "24")
+    params.vars["months"].set("5")
+    params.vars["days"].set("20")
+    assert window.save() is True
+    saved = reopen(window.project_path).settings
+    assert (saved.months_paid, saved.expected_days_per_month) == (5, 20)
+
+
+def _fail_asking(*_a, **_k):
+    raise AssertionError("must not ask to create or open a project")
+
+
+@pytest.fixture
+def default_app(tmp_path, monkeypatch):
+    try:
+        probe = tk.Tk()
+        probe.destroy()
+    except tk.TclError:
+        pytest.skip("no display available")
+    data = tmp_path / "datos"
+    monkeypatch.setenv("FONDO_SALARIO_DATA_DIR", str(data))
+    opened = []
+
+    def start():
+        win = app_module.App()
+        win.withdraw()
+        win.update()
+        opened.append(win)
+        return win
+
+    yield start, data
+    for win in opened:
+        try:
+            win.destroy()
+        except tk.TclError:
+            pass
+
+
+def test_startup_opens_one_persistent_project_created_by_itself(default_app, monkeypatch):
+    start, data = default_app
+    monkeypatch.setattr(app_module.messagebox, "askyesnocancel", _fail_asking)
+    window = start()
+    assert window.ctl is not None
+    assert window.project_path == data / "fondo-de-salario.fsal"
+    assert window.project_path.is_file()
+    assert window.status.cget("text").endswith("Todo guardado")
+
+
+def test_the_same_project_keeps_what_was_done_after_closing_and_starting_again(default_app):
+    start, data = default_app
+    first = start()
+    first.ctl.add_area("Guardada")
+    first.update_status()
+    assert "sin guardar" not in first.status.cget("text")
+    first.on_close()
+    second = start()
+    assert second.project_path == data / "fondo-de-salario.fsal"
+    assert [a.name for a in second.ctl.project.areas] == ["Guardada"]
+
+
+def test_loading_a_project_makes_it_the_one_used_from_then_on(default_app, tmp_path, monkeypatch):
+    start, _data = default_app
+    current = tmp_path / "la-de-abuela.fsal"
+    with ProjectStore(current) as store:
+        store.add_area("Abuela")
+    window = start()
+    monkeypatch.setattr(app_module.filedialog, "askopenfilename", lambda *a, **k: str(current))
+    window.ask_open_project()
+    assert window.project_path == current
+    assert [a.name for a in window.ctl.project.areas] == ["Abuela"]
+    window.on_close()
+    again = start()
+    assert again.project_path == current
+    assert [a.name for a in again.ctl.project.areas] == ["Abuela"]
+
+
+def test_an_unreadable_pointer_falls_back_to_the_apps_own_project(default_app):
+    start, data = default_app
+    data.mkdir(parents=True, exist_ok=True)
+    (data / "proyecto.txt").write_bytes(b"\xff\xfe\x00corrupt")
+    window = start()
+    assert window.ctl is not None
+    assert window.project_path == data / "fondo-de-salario.fsal"
+
+
+def test_a_project_still_loads_when_the_pointer_cannot_be_written(default_app, tmp_path, monkeypatch):
+    import shutil
+
+    start, data = default_app
+    current = tmp_path / "la-de-abuela.fsal"
+    with ProjectStore(current) as store:
+        store.add_area("Abuela")
+    window = start()
+    shutil.rmtree(data)
+    data.write_text("no es una carpeta", encoding="utf-8")  # writing the pointer now fails
+    monkeypatch.setattr(app_module.filedialog, "askopenfilename", lambda *a, **k: str(current))
+    window.ask_open_project()
+    assert window.project_path == current
+    assert [a.name for a in window.ctl.project.areas] == ["Abuela"]
+    assert window.status.cget("text").startswith(f"Proyecto: {current.name}")
+
+
+def test_new_worker_days_default_to_months_times_expected_days_and_stay_editable(window, monkeypatch):
+    seen = []
+
+    def fake_form(_parent, _title, _fields, initial, _build):
+        seen.append(dict(initial))
+        return None
+
+    monkeypatch.setattr(app_module, "ask_form", fake_form)
+    window.ctl.save_settings(Settings(total_amount=D("0"), months_paid=4, expected_days_per_month=20))
+    tab = window.tabs["3. Trabajadores"]
+    tab.add()
+    assert seen[-1]["days"] == 80  # Meses a pagar (4) × Días esperados por mes (20)
+    window.ctl.add_worker(Worker(0, "Ana Prueba", "1", window.ctl.project.areas[0].id, 12, 5, 55, 4))
+    tab.refresh()
+    tab.tree.selection_set(str(window.ctl.project.workers[0].id))
+    tab.edit()
+    assert seen[-1]["days"] == 55  # the stored value: the default can be changed

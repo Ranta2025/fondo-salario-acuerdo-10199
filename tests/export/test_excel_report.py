@@ -137,3 +137,14 @@ def test_totals_sheet_has_the_two_tables_of_the_results_tab(tmp_path):
         workers.workers, workers.entitled, workers.paid, float(workers.coefficient), float(workers.amount),
     )  # fmt: skip
     assert values[4] == 1000.0
+
+
+def test_totals_sheet_also_has_the_results_summary_and_observations(tmp_path):
+    from fondo_salario.messages import describe
+
+    wb, result = build(tmp_path)
+    texts = [str(r[0]) for r in wb["Totales"].iter_rows(values_only=True) if r[0]]
+    assert "A distribuir: 1,000.00     Repartido: 1,000.00     Cobran: 3 de 6     ✓ Cuadra" in texts
+    assert "Observaciones" in texts
+    assert any(t.startswith("⚠ Datos no válidos") for t in texts)
+    assert all(f"⚠ {describe(i)}" in texts for i in result.issues)

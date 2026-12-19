@@ -156,7 +156,7 @@ class Controller:
     def plan_workers_import(self, path: str | Path) -> WorkersPlan:
         """What importing this file would add. Raises ImportFormatError when the structure is wrong."""
         p = self.project
-        return plan_workers(read_workers(path), p.areas, p.workers)
+        return plan_workers(read_workers(path, default_days=p.settings.default_days), p.areas, p.workers)
 
     def plan_structure_import(self, path: str | Path) -> StructurePlan:
         p = self.project

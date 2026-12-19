@@ -350,3 +350,26 @@ def test_numeric_salary_cells_are_not_guessed_from_text():
 def test_vacancies_cannot_exceed_the_approved_positions(tmp_path):
     result = read_structure(book(tmp_path, structure=[["Dir", "Jefe", 1, 1, 1, None, 100, 1]]))
     assert result.rows == [] and "superan las plazas aprobadas" in result.errors[0]
+
+
+def test_blank_days_in_import_use_months_times_expected_days_from_parameters(tmp_path):
+    path = book(
+        tmp_path,
+        workers=[
+            ["Ana Uno", "", "Dir", "", "XII", 5, "", 3, "No"],
+            ["Beto Dos", "", "Dir", "", "III", 1, 30, 4, "No"],
+        ],
+    )
+    with ProjectStore(tmp_path / "p.fsal") as store:
+        ctl = Controller(store)
+        ctl.add_area("Dir")
+        ctl.save_settings(Settings(total_amount=D("0"), months_paid=4, expected_days_per_month=20))
+        ctl.apply_workers_import(ctl.plan_workers_import(path))
+        days = {w.full_name: w.days_worked for w in ctl.project.workers}
+    assert days == {"Ana Uno": 80, "Beto Dos": 30}
+
+
+def test_default_days_outside_the_valid_range_is_refused(tmp_path):
+    path = book(tmp_path, workers=[["Ana Uno", "", "Dir", "", "XII", 5, "", 3, "No"]])
+    with pytest.raises(ValueError, match="días por defecto"):
+        read_workers(path, default_days=10_001)

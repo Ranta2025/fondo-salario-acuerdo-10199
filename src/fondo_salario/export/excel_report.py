@@ -15,9 +15,9 @@ from openpyxl.worksheet.worksheet import Worksheet
 from fondo_salario.domain.calculation import CalculationResult
 from fondo_salario.domain.models import Settings
 from fondo_salario.domain.scales import to_roman
-from fondo_salario.domain.totals import area_totals, worker_totals
+from fondo_salario.domain.totals import area_totals, results_summary, worker_totals
 from fondo_salario.importers.table import add_data_sheets
-from fondo_salario.messages import describe
+from fondo_salario.messages import describe, describe_observations
 
 MONEY = "#,##0.00"
 THIN = Side(style="thin")
@@ -199,8 +199,8 @@ def _worker_sheet(wb: Workbook, result: CalculationResult, subtitle: str) -> Non
     _finish(ws, [30, 30, 16, 26, 12, 11, 9, 10, 12, 11, 11, 11, 12, 14, 16])
 
 
-def _totals_sheet(wb: Workbook, result: CalculationResult, subtitle: str) -> None:
-    """The two totals tables of the «Resultados» screen, from the same figures."""
+def _totals_sheet(wb: Workbook, settings: Settings, result: CalculationResult, subtitle: str) -> None:
+    """Everything the «Resultados» screen shows: the two tables, the summary line and the observations."""
     ws = wb.create_sheet("Totales")
     _title(ws, "Totales", subtitle, 7)
     areas, workers = area_totals(result), worker_totals(result)
@@ -238,6 +238,13 @@ def _totals_sheet(wb: Workbook, result: CalculationResult, subtitle: str) -> Non
         bold=True,
         money_cols=(3, 4),
     )
+    summary_row = ws.max_row + 2
+    summary, _balanced = results_summary(settings, result)
+    ws.cell(row=summary_row, column=1, value=summary).font = BOLD
+    labels_row = summary_row + 2
+    ws.cell(row=labels_row, column=1, value="Observaciones").font = BOLD
+    for offset, message in enumerate(describe_observations(result.issues), start=1):
+        ws.cell(row=labels_row + offset, column=1, value=message)
     ws.print_title_rows = None
     _finish(ws, [16, 20, 14, 22, 20, 14, 18])
 
@@ -317,7 +324,7 @@ def export_report(
     wb = Workbook()
     _area_sheet(wb, result, subtitle)
     _worker_sheet(wb, result, subtitle)
-    _totals_sheet(wb, result, subtitle)
+    _totals_sheet(wb, settings, result, subtitle)
     _payroll_sheet(wb, settings, result, subtitle)
     _parameters_sheet(wb, settings, result, generated_on)
     # the same two tables in the import structure, so the report can be loaded into another project

@@ -40,3 +40,8 @@ def describe(issue: Issue) -> str:
     if template is None:
         return issue.message
     return template.format(subject=issue.subject, detail=_DETAILS.get(issue.detail, "revise sus datos"))
+
+
+def describe_observations(issues: list[Issue]) -> list[str]:
+    """Observations block of «Resultados», shared with the Excel «Totales» sheet."""
+    return [f"⚠ {describe(i)}" for i in issues] or ["Sin observaciones: los cálculos cuadran."]
