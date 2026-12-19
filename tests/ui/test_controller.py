@@ -90,3 +90,18 @@ def test_set_eligible_for_several_workers_at_once(ctl):
     ctl.set_eligible(ids[:1], True)
     assert [w.eligible for w in ctl.project.workers] == [True, False, True]
     assert ctl.dirty is False or True  # state tracked by the store (autosave on in this fixture)
+
+
+def test_changing_months_or_expected_days_updates_default_worker_days(tmp_path):
+    path = tmp_path / "p.fsal"
+    with ProjectStore(path) as store:
+        ctl = Controller(store)
+        area = ctl.add_area("Dir")
+        ctl.add_worker(Worker(0, "Ana", "1", area.id, 12, 5, 72, 4))
+        ctl.add_worker(Worker(0, "Beto", "2", area.id, 12, 5, 60, 4))
+        ctl.save_settings(Settings(total_amount=D("100"), months_paid=4, expected_days_per_month=20))
+        days = {w.full_name: w.days_worked for w in ctl.project.workers}
+        assert days == {"Ana": 80, "Beto": 60}
+    with ProjectStore(path) as store:
+        saved = {w.full_name: w.days_worked for w in store.load().workers}
+    assert saved == {"Ana": 80, "Beto": 60}

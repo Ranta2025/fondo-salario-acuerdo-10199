@@ -83,7 +83,14 @@ class Controller:
 
     # -- settings / areas / positions / workers (thin wrappers that keep state fresh) ----
     def save_settings(self, settings: Settings) -> None:
+        old = self.project.settings
         self._store.save_settings(settings)
+        if settings.default_days != old.default_days:
+            # Workers still at the old default follow the new months × expected days;
+            # days edited by hand (different from the old default) stay as they are.
+            for worker in self.project.workers:
+                if worker.days_worked == old.default_days:
+                    self._store.update_worker(replace(worker, days_worked=settings.default_days))
         self.refresh()
 
     def add_area(self, name: str) -> Area:

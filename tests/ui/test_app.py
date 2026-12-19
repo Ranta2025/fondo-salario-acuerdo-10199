@@ -499,11 +499,16 @@ def test_results_summary_line_keeps_its_text_and_colour(window):
 def test_parameters_include_months_and_expected_days_and_save_them(window):
     params = window.tabs["1. Parámetros"]
     assert (params.vars["months"].get(), params.vars["days"].get()) == ("3", "24")
+    area = window.ctl.project.areas[0]
+    worker = window.ctl.add_worker(Worker(0, "Ana Prueba", "1", area.id, 12, 5, 72, 4))
+    window.changed()
     params.vars["months"].set("5")
     params.vars["days"].set("20")
     assert window.save() is True
     saved = reopen(window.project_path).settings
     assert (saved.months_paid, saved.expected_days_per_month) == (5, 20)
+    assert window.ctl.worker(worker.id).days_worked == 100
+    assert window.tabs["3. Trabajadores"].tree.item(str(worker.id), "values")[4] == "100"
 
 
 def _fail_asking(*_a, **_k):

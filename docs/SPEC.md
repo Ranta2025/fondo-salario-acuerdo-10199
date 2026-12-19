@@ -121,6 +121,8 @@ One predefined structure, identical to the tables of the program; the file must 
   editable; editing a worker keeps the stored `days_worked`. An imported worker with a blank «Días» takes the same
   default; a value in the file is respected. Without a default (direct `read_workers` call) the column is required.
   The rule lives in `Settings.default_days`; `read_workers` rejects a `default_days` outside 0..10000.
+  Changing `months_paid` or `expected_days_per_month` (when the product changes) updates every worker whose
+  `days_worked` still equals the old default; a manually changed value is kept (`Controller.save_settings`).
 - Results (step 4): everything the screen shows is in the Excel report's «Totales» sheet, print-ready (A4): the two
   totals tables, the summary line (A distribuir / Repartido / Cobran / verdict) and the observations block. The summary
   and observations text come from `domain.totals.results_summary` and `messages.describe_observations`, shared by the

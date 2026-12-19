@@ -354,9 +354,10 @@ class ParametersTab(ttk.Frame):
         ttk.Label(self, text="Parámetros del pago", style="Title.TLabel").pack(anchor="w")
         hint(
             self,
-            "Escriba el monto real que se va a repartir y los meses que se pagan. Los pesos y las escalas "
-            "ya vienen con los valores del nuevo reglamento (25 / 40 / 20 / 15); cámbielos solo si su "
-            "reglamento interno dice otra cosa.",
+            "Escriba el monto real que se va a repartir y los meses que se pagan. Al cambiar los meses o los "
+            "días esperados por mes se actualizan los días de los trabajadores que están en el valor por "
+            "defecto. Los pesos y las escalas ya vienen con los valores del nuevo reglamento (25 / 40 / 20 / "
+            "15); cámbielos solo si su reglamento interno dice otra cosa.",
         )
         form = ttk.Frame(self)
         form.pack(anchor="w")

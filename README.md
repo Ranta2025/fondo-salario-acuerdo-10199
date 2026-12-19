@@ -41,7 +41,8 @@ Los pesos (25/40/20/15) y las escalas por defecto siguen el documento «Rafelito
    área y cada área muestra la **suma de los coeficientes** y el **monto a cobrar** de sus trabajadores (ábrela
    para ver el coeficiente y el monto de cada uno).
    Al agregar un trabajador, **Días** trae por defecto *Meses a pagar × Días esperados por mes* (Paso 1);
-   puede cambiarlo si trabajó otra cantidad de días.
+   puede cambiarlo si trabajó otra cantidad de días. Si cambia los meses a pagar o los días esperados por mes,
+   los trabajadores que siguen en el valor por defecto se actualizan solos; los que ajustó a mano se respetan.
    Por defecto entran **sin derecho a cobro**: el derecho es solo para quienes asumen las tareas de una plaza
    vacante. Márcalo con «Dar derecho a cobro» (puedes seleccionar varios a la vez) o quítalo con «Quitar derecho a cobro».
 4. **Resultados**: dos tablas de totales (áreas y cargos; trabajadores: cuántos hay, cuántos cobran, suma de
