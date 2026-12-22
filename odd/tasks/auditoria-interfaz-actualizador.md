@@ -19,7 +19,7 @@ fast-forward to main (the user authorized the release). Runner: `xvfb-run -a .ve
 - [x] T3 (S3) Updater core: manifest, resumable verified download, two-step install with rollback — inline (bb286fb)
 - [x] T4 (S2) Interface: text size, fewer buttons, wrapping bars, tables, undo, help, icon — inline (2394842)
 - [x] T5 (S3) Update window, startup check, release workflow (draft, manifest, real Windows update test) — inline (2394842, 644fa58)
-- [ ] T6 (S2, S4) Guide, README, SPEC, changelog; full verification; review; release
+- [x] T6 (S2, S4) Guide, README, SPEC, changelog; full verification; review; release
 
 ## Log
 - L1 (2026-12-22, verbatim): «busca en engram informacion de este repo hazle una auditoria bugs y problemas en rendimiento
@@ -40,3 +40,8 @@ fast-forward to main (the user authorized the release). Runner: `xvfb-run -a .ve
 - L4 First Windows run failed only in a test that deleted an open project file; the test now blocks the pointer another way.
 - L5 Native review: the whole branch exceeds the reviewer budget, so it was split by commit (storage, updater, CI) plus a
   slice with the window lifecycle; the step tabs were checked with tests and screenshots only.
+- L6 Reviews by slices (storage, updater, publishing, window, tabs, corrections): all approved. Two required a correction:
+  the download could go on for ever with a file shorter than announced, and opening a project while the program was open
+  was ignored in silence. The useful advisory findings were fixed too (59c4f4f and the two commits before it).
+- L7 A project created with the code of v0.3.0 gives byte-identical amounts with v0.4.0.
+- L8 The random Tk failures on GitHub's Windows machines were `init.tcl: permission denied`; the tests now retry that case.
