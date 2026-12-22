@@ -21,6 +21,8 @@ TIMEOUT = 30
 CHUNK = 64 * 1024
 MANIFEST_LIMIT = 256 * 1024
 
+CUTS = (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError, ssl.SSLError)
+
 NO_CONNECTION = "No se pudo conectar. Compruebe que tiene internet e inténtelo de nuevo."
 DAMAGED = "La descarga llegó dañada. Inténtelo de nuevo."
 
@@ -150,6 +152,8 @@ def _receive(
     farthest = size  # receiving again what had already arrived is not progress
     failures = 0
     while size < release.size:
+        if cancelled is not None and cancelled.is_set():
+            raise Cancelled
         try:
             with _open(release.url, {"Range": f"bytes={size}-"} if size else None) as response:
                 if size and response.status != 206:
@@ -175,7 +179,13 @@ def _receive(
                 size = 0
             elif error.code < 500 and error.code != 429:
                 raise UpdateError(f"GitHub no entregó la descarga (error {error.code}).") from None
-        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, ConnectionError):
+        except (
+            urllib.error.URLError,
+            http.client.HTTPException,
+            TimeoutError,
+            ConnectionError,
+            ssl.SSLError,
+        ):
             pass  # a cut: what arrived is in the file
         if size > release.size:
             partial.unlink(missing_ok=True)
@@ -190,5 +200,8 @@ def _receive(
                     else NO_CONNECTION
                 )
             resumed = True
-            time.sleep(RETRY_SECONDS)
+            if cancelled is not None:
+                cancelled.wait(RETRY_SECONDS)
+            else:
+                time.sleep(RETRY_SECONDS)
     return resumed

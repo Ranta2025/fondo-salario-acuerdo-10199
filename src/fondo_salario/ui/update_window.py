@@ -139,11 +139,11 @@ class UpdateWindow(tk.Toplevel):
         self._say(f"Descargando… {value * 100:.0f} %" if value < 1 else "Preparando la versión nueva…")
 
     def _downloaded(self, folder: Path | None, error: BaseException | None) -> None:
-        self._stop = None
+        stopped, self._stop = self._stop.is_set(), None
         self.bar.pack_forget()
         self.close_button.configure(text="Cerrar")
-        if error is not None:
-            if not isinstance(error, Cancelled):
+        if error is not None or stopped:
+            if not stopped and not isinstance(error, Cancelled):
                 self._say(explain(error), COLOR_WARN)
             self._offer("Seguir con la descarga", self.download_and_install)
             return

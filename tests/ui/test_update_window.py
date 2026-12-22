@@ -117,3 +117,21 @@ def test_the_quiet_check_only_lights_the_button(app, monkeypatch):
     app.look_for_updates()
     wait(app, lambda: "99.0.0" in app.update_button.cget("text"))
     assert getattr(app, "_update_window", None) is None
+
+
+def test_cancelling_while_it_is_being_prepared_does_not_install(app, monkeypatch, tmp_path):
+    stopped = []
+
+    def slow_unpack(package, folder):
+        assert stopped[0].wait(5)
+        return folder
+
+    monkeypatch.setattr(module.install, "installed_folder", lambda: tmp_path)
+    monkeypatch.setattr(module, "download", lambda _r, _f, report, stop: stopped.append(stop) or report(1.0))
+    monkeypatch.setattr(module.install, "unpack", slow_unpack)
+    window = open_window(app, monkeypatch, NEW)
+    window.main_button.invoke()
+    wait(app, lambda: "Preparando" in window.message.cget("text"))
+    window.close()
+    wait(app, lambda: window.main_button.winfo_manager() == "pack")
+    assert window.main_button.cget("text") == "Seguir con la descarga"

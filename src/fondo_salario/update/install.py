@@ -24,7 +24,7 @@ PACKAGE_FOLDER = "FondoSalario"
 PROGRAM = "FondoSalario.exe"
 BACKUP_NAME = ".version-anterior"
 INCOMING_NAME = ".version-nueva"
-DISCARDED_NAME = ".version-para-borrar"
+FINISHED_NAME = ".version-instalada"
 RETRY_SECONDS = 0.5
 RETRIES = 60  # an antivirus or the closing program can hold a file for a while
 
@@ -48,9 +48,9 @@ def can_write(folder: Path) -> bool:
 
 def unpack(package: Path, destination: Path) -> Path:
     """Extract the verified package and return the program folder inside `destination`."""
-    if destination.exists():
-        shutil.rmtree(destination)
     try:
+        if destination.exists():
+            shutil.rmtree(destination)
         with zipfile.ZipFile(package) as archive:
             for name in archive.namelist():
                 parts = re.split(r"[\\/]", name)
@@ -125,10 +125,10 @@ def _copy(source: Path, target: Path) -> None:
         shutil.copy2(source, target)
 
 
-def _move(source: Path, target: Path) -> None:
+def _retrying(action, *arguments) -> None:
     for attempt in range(RETRIES + 1):
         try:
-            os.rename(source, target)
+            action(*arguments)
             return
         except PermissionError:
             if attempt == RETRIES:
@@ -136,55 +136,69 @@ def _move(source: Path, target: Path) -> None:
             time.sleep(RETRY_SECONDS)
 
 
+def _move(source: Path, target: Path) -> None:
+    _retrying(os.rename, source, target)
+
+
 def _delete(path: Path) -> None:
-    if path.is_dir():
-        shutil.rmtree(path)
-    else:
-        path.unlink(missing_ok=True)
+    def delete() -> None:
+        if path.is_dir():
+            shutil.rmtree(path)
+        else:
+            path.unlink(missing_ok=True)
+
+    _retrying(delete)
 
 
 def _put_back(installed: Path) -> None:
     """Return to their place the files that an unfinished update had set aside."""
-    backup = installed / BACKUP_NAME
-    if not backup.is_dir():
-        return
-    for old in backup.iterdir():
-        place = installed / old.name
-        if place.exists():
-            _delete(place)
-        _move(old, place)
-    backup.rmdir()
+    backup, finished = installed / BACKUP_NAME, installed / FINISHED_NAME
+    if backup.is_dir():
+        if finished.exists():  # that update did finish: only its old files were left to delete
+            _delete(backup)
+        else:
+            for old in backup.iterdir():
+                place = installed / old.name
+                if place.exists():
+                    _delete(place)
+                _move(old, place)
+            backup.rmdir()
+    _delete(finished)
 
 
 def apply_update(new_folder: Path, installed: Path, program: str) -> None:
     """Put the files of `new_folder` in `installed`. Other files there (projects, reports) are not touched."""
     backup, incoming = installed / BACKUP_NAME, installed / INCOMING_NAME
-    discarded = installed / DISCARDED_NAME
+    finished = installed / FINISHED_NAME
     _put_back(installed)
-    shutil.rmtree(discarded, ignore_errors=True)
     if incoming.exists():
-        shutil.rmtree(incoming)
+        _delete(incoming)
     names = {item.name: (program if item.name == PROGRAM else item.name) for item in new_folder.iterdir()}
     try:
         incoming.mkdir()
         for name, final in names.items():
             _copy(new_folder / name, incoming / final)
         backup.mkdir()
+        added = []  # what the previous version did not have
         try:
             for final in names.values():
                 if (installed / final).exists():
                     _move(installed / final, backup / final)
+                else:
+                    added.append(installed / final)
                 _move(incoming / final, installed / final)
+            # From here on the update is done: a backup that cannot be deleted must never be put back.
+            finished.touch()
         except BaseException:
+            for path in added:
+                _delete(path)
             _put_back(installed)
             raise
     finally:
         shutil.rmtree(incoming, ignore_errors=True)
-    # A name of its own before deleting: a half-deleted backup must never be put back by a later update.
-    old = (
-        discarded
-        if not discarded.exists()
-        else Path(tempfile.mkdtemp(prefix=DISCARDED_NAME, dir=installed)) / "v"
-    )
-    _move(backup, old)
-    shutil.rmtree(old, ignore_errors=True)
+    shutil.rmtree(backup, ignore_errors=True)
+    if not backup.exists():
+        try:
+            finished.unlink()
+        except OSError:
+            pass  # the next update removes it

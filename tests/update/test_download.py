@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import ssl
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -118,7 +119,22 @@ def test_cancelling_stops_the_download_and_keeps_what_arrived(server, tmp_path):
     stop = threading.Event()
     with pytest.raises(Cancelled):
         download(release(server), tmp_path, progress=lambda _v: stop.set(), cancelled=stop)
-    assert not (tmp_path / "FondoSalario-0.4.0.zip").exists()
+    (partial,) = tmp_path.iterdir()
+    assert partial.suffix == ".part" and partial.stat().st_size and BODY.startswith(partial.read_bytes())
+
+
+def test_cancelling_without_connection_does_not_wait_for_every_attempt(tmp_path, monkeypatch):
+    stop, attempts = threading.Event(), []
+
+    def no_connection(*_a):
+        attempts.append(1)
+        stop.set()
+        raise ssl.SSLError("cut")
+
+    monkeypatch.setattr(module, "_open", no_connection)
+    with pytest.raises(Cancelled):
+        download(Release("0.4.0", "https://x", "a" * 64, 10, ""), tmp_path, cancelled=stop)
+    assert len(attempts) == 1
 
 
 def test_no_connection_is_explained(tmp_path, monkeypatch):

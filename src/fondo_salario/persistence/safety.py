@@ -38,3 +38,15 @@ def daily_copy(store: ProjectStore, root: Path, today: date | None = None) -> Pa
         return target
     except (OSError, sqlite3.Error, ValueError):
         return None
+
+
+def newest_readable_copy(folder: Path) -> Path | None:
+    """The newest copy that can really be opened; a damaged one is skipped."""
+    for copy in existing_copies(folder):
+        try:
+            with ProjectStore(copy) as store:
+                store.load()
+            return copy
+        except (OSError, sqlite3.Error, ValueError, ArithmeticError, TypeError):
+            continue
+    return None

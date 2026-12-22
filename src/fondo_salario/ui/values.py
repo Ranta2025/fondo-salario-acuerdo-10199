@@ -69,6 +69,9 @@ def parse_bands(text: str, label: str):
     pairs.sort()
     if any(not 1 <= score <= 5 for _, score in pairs):
         raise ValueError(f"En «{label}» las notas deben estar entre 1 y 5.")
+    starts = [start for start, _ in pairs]
+    if starts[0] < 0 or len(set(starts)) != len(starts):
+        raise ValueError(f"En «{label}» cada tramo debe empezar en un número distinto, sin negativos.")
     return tuple(pairs)
 
 

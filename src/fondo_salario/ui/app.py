@@ -23,7 +23,7 @@ from fondo_salario.paths import (
     updates_dir,
     user_guide,
 )
-from fondo_salario.persistence.safety import copies_folder, daily_copy, existing_copies
+from fondo_salario.persistence.safety import copies_folder, daily_copy, existing_copies, newest_readable_copy
 from fondo_salario.persistence.sqlite_repo import NotAProjectError, ProjectStore
 from fondo_salario.ui.background import run_in_background
 from fondo_salario.ui.controller import Controller
@@ -211,7 +211,7 @@ class App(tk.Tk):
         else:
             self.status.configure(text=f"Proyecto: {name}   ✓ Todo guardado", foreground=COLOR_OK)
         self.title(f"{'* ' if pending else ''}{APP_TITLE} — {name}")
-        self.undo_button.configure(state="normal" if self.ctl.undo_label else "disabled")
+        self.undo_button.configure(state="normal" if pending or self.ctl.undo_label else "disabled")
 
     def _cancel_notice(self) -> None:
         if self._notice_timer is not None:
@@ -281,9 +281,19 @@ class App(tk.Tk):
         if self.ctl is None:
             return True
         params = self.tabs[PARAMETERS]
-        if params.apply_if_valid():
-            self.ctl.save()
-            return True
+        try:
+            if params.apply_if_valid():
+                self.ctl.save()
+                return True
+        except (OSError, sqlite3.Error) as error:  # never trap the user in a window that cannot save
+            return messagebox.askyesno(
+                APP_TITLE,
+                f"No se pudo guardar el último cambio:\n{error}\n\nSi el proyecto está en una memoria USB, "
+                "conéctela y pulse «No» para volver a intentarlo.\n\n¿Desea continuar sin guardarlo?",
+                icon="warning",
+                default="no",
+                parent=self,
+            )
         try:
             params.typed_settings()
             problem = ""
@@ -379,11 +389,14 @@ class App(tk.Tk):
     def _set_damaged_project_aside(self, path: Path) -> str:
         """The app's own project cannot be read: keep it apart and go on with the newest safety copy."""
         aside = path.with_name(f"{path.stem}-dañado-{datetime.now():%Y%m%d-%H%M%S}{path.suffix}")
+        recovered = path.with_name(path.name + ".recuperado")
+        copy = newest_readable_copy(copies_folder(copies_dir(), path))
+        if copy is not None:
+            shutil.copyfile(copy, recovered)  # complete before anything is moved: the disk may be full
         path.rename(aside)
-        copies = existing_copies(copies_folder(copies_dir(), path))
-        if copies:
-            shutil.copyfile(copies[0], path)
-            result = f"Se recuperó la {copies[0].stem}."
+        if copy is not None:
+            recovered.replace(path)
+            result = f"Se recuperó la {copy.stem}."
         else:
             result = "No había copias automáticas, así que se empezó un proyecto vacío."
         return (
@@ -418,7 +431,12 @@ class App(tk.Tk):
     def undo(self) -> None:
         if self.ctl is None:
             return
-        self.tabs[PARAMETERS].edited = False
+        params = self.tabs[PARAMETERS]
+        if params.edited:  # the last thing done was typing: that is what goes back, not an older change
+            params.edited = False
+            self.changed()
+            self.notify("Se deshizo lo que estaba escribiendo en Parámetros.")
+            return
         label = self.ctl.undo()
         self.changed()
         if label:

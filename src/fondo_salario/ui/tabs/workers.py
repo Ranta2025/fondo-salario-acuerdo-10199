@@ -286,6 +286,8 @@ class WorkersTab(ttk.Frame):
         if worker:
             saved = self.app.ctl.add_worker(worker)
             self.app.changed()
+            if not self.tree.exists(str(saved.id)):  # hidden by the search: it would look as if it was lost
+                self.clear_filters()
             show_row(self.tree, str(saved.id))
 
     def _selected_ids(self) -> list[int]:
@@ -299,6 +301,9 @@ class WorkersTab(ttk.Frame):
     def edit(self) -> None:
         ids = self._selected_ids()
         if not ids:
+            return
+        if len(ids) > 1:
+            messagebox.showinfo("Editar", "Elija un solo trabajador para editarlo.", parent=self)
             return
         current = self.app.ctl.worker(ids[0])
         initial = {

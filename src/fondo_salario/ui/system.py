@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import subprocess
 import sys
@@ -63,9 +64,10 @@ class SingleInstance:
                 import fcntl
 
                 fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
+        except OSError as error:
             file.close()
-            return False
+            # any other error means that this folder cannot lock files: better two windows than none
+            return error.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK)
         self._file = file
         return True
 

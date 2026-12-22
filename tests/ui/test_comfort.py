@@ -383,3 +383,75 @@ def test_a_second_start_with_a_project_says_that_it_was_not_opened(
     assert (
         dialogs[-1][0] == "showwarning" and "otro.fsal" in dialogs[-1][1] and "no se abrió" in dialogs[-1][1]
     )
+
+
+def test_a_damaged_copy_is_skipped_when_recovering(start, dialogs, data):
+    first = start()
+    first.ctl.add_area("Buena")
+    first.on_close()
+    start().on_close()  # makes today's copy
+    project = data / "fondo-de-salario.fsal"
+    (copies_folder(paths.copies_dir(), project) / "copia 2999-01-01.fsal").write_bytes(b"rota " * 200)
+    project.write_bytes(b"dato roto " * 100)
+    assert [a.name for a in start().ctl.project.areas] == ["Buena"]
+
+
+def test_the_program_can_be_closed_when_the_drive_is_gone(window, dialogs, monkeypatch):
+    def gone():
+        raise sqlite3.OperationalError("disk I/O error")
+
+    monkeypatch.setattr(window.ctl, "save", gone)
+    window.on_close()
+    assert "USB" in dialogs[0][1] and window.store is None
+
+
+def test_undo_while_typing_only_takes_back_the_typing(window):
+    areas = len(window.ctl.project.areas)
+    window.tabs["1. Parámetros"].vars["total"].set("999")
+    window.update()
+    window.undo_button.invoke()
+    assert window.tabs["1. Parámetros"].vars["total"].get() == "0.00"
+    assert len(window.ctl.project.areas) == areas and len(window.ctl.project.workers) == 3
+
+
+def test_a_folder_that_cannot_lock_files_does_not_block_the_program(tmp_path, monkeypatch):
+    import errno
+
+    from fondo_salario.ui import system
+
+    if system.WINDOWS:
+        pytest.skip("uses the Linux lock")
+    import fcntl
+
+    def unsupported(*_a):
+        raise OSError(errno.ENOLCK, "no locks")
+
+    monkeypatch.setattr(fcntl, "flock", unsupported)
+    assert SingleInstance(tmp_path).acquire()
+
+
+def test_a_new_worker_hidden_by_the_search_is_shown(window, monkeypatch):
+    tab = window.tabs[WORKERS]
+    tab.search.set("beto")
+    tab._search_now()
+    area = window.ctl.project.areas[0]
+    new = Worker(0, "Zoila Nueva", "", area.id, 5, 1, 72, 3, eligible=False)
+    monkeypatch.setattr("fondo_salario.ui.forms.ask_form", lambda *a, **k: new)
+    tab.add()
+    (chosen,) = tab.tree.selection()
+    assert tab.tree.item(chosen, "text") == "Zoila Nueva" and tab.search.get() == ""
+
+
+def test_editing_with_several_workers_marked_asks_for_only_one(window, dialogs):
+    tab = window.tabs[WORKERS]
+    tab.tree.selection_set([str(w.id) for w in window.ctl.project.workers])
+    tab.edit()
+    assert "un solo trabajador" in dialogs[-1][1]
+
+
+@pytest.mark.parametrize("scale", ["1:1, 1:5", "-3:1, 6:2"])
+def test_a_contradictory_scale_is_refused(scale):
+    from fondo_salario.ui.values import parse_bands
+
+    with pytest.raises(ValueError, match="distinto"):
+        parse_bands(scale, "Escala")

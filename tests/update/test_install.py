@@ -77,15 +77,36 @@ def test_a_file_that_is_busy_for_a_moment_is_tried_again(folders, monkeypatch):
     assert (installed / EXE).read_text() == "exe nuevo"
 
 
-def test_leftovers_of_an_interrupted_update_are_put_back(folders):
+def test_leftovers_of_an_interrupted_update_are_put_back(folders, monkeypatch):
     new, installed = folders
     before = content(installed)
     backup = installed / module.BACKUP_NAME  # power cut right after moving the old program away
     backup.mkdir()
     (installed / EXE).rename(backup / EXE)
+    real = module._copy
+    monkeypatch.setattr(module, "_copy", lambda *_a: (_ for _ in ()).throw(OSError("disco lleno")))
+    with pytest.raises(OSError):
+        apply_update(new, installed, EXE)
+    assert content(installed) == before
+    monkeypatch.setattr(module, "_copy", real)
     apply_update(new, installed, EXE)
-    assert (installed / EXE).read_text() == "exe nuevo" and before
-    assert not backup.exists()
+    assert (installed / EXE).read_text() == "exe nuevo" and not backup.exists()
+
+
+def test_going_back_also_removes_what_the_old_version_did_not_have(folders, monkeypatch):
+    new, installed = folders
+    (new / "nuevo.txt").write_text("x")
+    before, real = content(installed), os.rename
+
+    def fail_at_the_end(source, target):
+        if module.INCOMING_NAME in str(source) and len(list(source.parent.iterdir())) == 1:
+            raise OSError("disco lleno")
+        real(source, target)
+
+    monkeypatch.setattr(module.os, "rename", fail_at_the_end)
+    with pytest.raises(OSError):
+        apply_update(new, installed, EXE)
+    assert content(installed) == before
 
 
 def test_a_backup_that_could_not_be_deleted_is_never_put_back(folders, monkeypatch, tmp_path):
@@ -99,6 +120,7 @@ def test_a_backup_that_could_not_be_deleted_is_never_put_back(folders, monkeypat
     with pytest.raises(OSError):
         apply_update(newer, installed, EXE)
     assert (installed / EXE).read_text() == "exe nuevo"
+    assert not [p.name for p in installed.glob(".version-*")]
 
 
 def make_zip(path, names):
