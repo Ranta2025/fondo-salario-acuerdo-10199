@@ -14,11 +14,11 @@ fast-forward to main (the user authorized the release). Runner: `xvfb-run -a .ve
 - S4 «cuando termines revisa todo y sube el release».
 
 ## Tasks
-- [ ] T1 (S1) Storage: atomic changes, one commit per action, undo, safe copies, clear errors — inline
-- [ ] T2 (S1) Money and form validation, observation text, duplicate areas, cached calculation, lazy openpyxl — inline
-- [ ] T3 (S3) Updater core: manifest, resumable verified download, two-step install with rollback — inline
-- [ ] T4 (S2) Interface: text size, fewer buttons, wrapping bars, tables, undo, help, icon — inline
-- [ ] T5 (S3) Update window, startup check, release workflow (draft, manifest, real Windows update test) — inline
+- [x] T1 (S1) Storage: atomic changes, one commit per action, undo, safe copies, clear errors — inline (6554112)
+- [x] T2 (S1) Money and form validation, observation text, duplicate areas, cached calculation, lazy openpyxl — inline (6554112)
+- [x] T3 (S3) Updater core: manifest, resumable verified download, two-step install with rollback — inline (bb286fb)
+- [x] T4 (S2) Interface: text size, fewer buttons, wrapping bars, tables, undo, help, icon — inline (2394842)
+- [x] T5 (S3) Update window, startup check, release workflow (draft, manifest, real Windows update test) — inline (2394842, 644fa58)
 - [ ] T6 (S2, S4) Guide, README, SPEC, changelog; full verification; review; release
 
 ## Log
@@ -35,3 +35,8 @@ fast-forward to main (the user authorized the release). Runner: `xvfb-run -a .ve
     worker form then assigns the wrong one.
   - Errors inside callbacks are invisible in the windowed exe; two open windows overwrite each other.
   - Half of the start-up import time is openpyxl. `__version__` said 0.1.0 while v0.3.0 was released.
+- L3 Result with 500 workers (before -> after): change months 276 -> 15 ms, right to collect for all 422 -> 19 ms, clear
+  1675 -> 9 ms. 325 tests green locally (4 parallel shards) and `ruff` clean.
+- L4 First Windows run failed only in a test that deleted an open project file; the test now blocks the pointer another way.
+- L5 Native review: the whole branch exceeds the reviewer budget, so it was split by commit (storage, updater, CI) plus a
+  slice with the window lifecycle; the step tabs were checked with tests and screenshots only.
