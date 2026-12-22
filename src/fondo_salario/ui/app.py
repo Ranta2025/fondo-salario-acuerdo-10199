@@ -708,8 +708,8 @@ def main(argv: list[str] | None = None) -> int:
             root.withdraw()
             messagebox.showwarning(
                 APP_TITLE,
-                f"El programa ya está abierto con otro proyecto, así que no se abrió:\n{args[0]}\n\n"
-                "Use «Cargar proyecto…» en la ventana que ya está abierta.",
+                f"El programa ya estaba abierto, así que no se abrió:\n{args[0]}\n\n"
+                "Si no es el proyecto que tiene en pantalla, use «Cargar proyecto…» en esa ventana.",
             )
             root.destroy()
             return 1

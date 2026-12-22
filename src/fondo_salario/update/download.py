@@ -179,13 +179,7 @@ def _receive(
                 size = 0
             elif error.code < 500 and error.code != 429:
                 raise UpdateError(f"GitHub no entregó la descarga (error {error.code}).") from None
-        except (
-            urllib.error.URLError,
-            http.client.HTTPException,
-            TimeoutError,
-            ConnectionError,
-            ssl.SSLError,
-        ):
+        except CUTS:
             pass  # a cut: what arrived is in the file
         if size > release.size:
             partial.unlink(missing_ok=True)

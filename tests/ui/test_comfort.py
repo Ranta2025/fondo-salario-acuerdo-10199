@@ -391,7 +391,9 @@ def test_a_damaged_copy_is_skipped_when_recovering(start, dialogs, data):
     first.on_close()
     start().on_close()  # makes today's copy
     project = data / "fondo-de-salario.fsal"
-    (copies_folder(paths.copies_dir(), project) / "copia 2999-01-01.fsal").write_bytes(b"rota " * 200)
+    copies = copies_folder(paths.copies_dir(), project)
+    (copies / "copia 2999-01-01.fsal").write_bytes(b"rota " * 200)
+    (copies / "copia 2999-01-02.fsal").touch()
     project.write_bytes(b"dato roto " * 100)
     assert [a.name for a in start().ctl.project.areas] == ["Buena"]
 

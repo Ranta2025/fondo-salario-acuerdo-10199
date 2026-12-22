@@ -44,6 +44,8 @@ def newest_readable_copy(folder: Path) -> Path | None:
     """The newest copy that can really be opened; a damaged one is skipped."""
     for copy in existing_copies(folder):
         try:
+            if not copy.stat().st_size:
+                continue  # an empty file would be opened as a new project
             with ProjectStore(copy) as store:
                 store.load()
             return copy

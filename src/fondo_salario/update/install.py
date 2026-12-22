@@ -190,9 +190,9 @@ def apply_update(new_folder: Path, installed: Path, program: str) -> None:
             # From here on the update is done: a backup that cannot be deleted must never be put back.
             finished.touch()
         except BaseException:
+            _put_back(installed)  # first of all, the previous version
             for path in added:
                 _delete(path)
-            _put_back(installed)
             raise
     finally:
         shutil.rmtree(incoming, ignore_errors=True)
