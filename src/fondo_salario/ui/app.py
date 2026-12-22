@@ -12,9 +12,8 @@ from tkinter import filedialog, messagebox, ttk
 from tkinter import font as tkfont
 
 from fondo_salario.domain.models import Position, Settings, Worker
-from fondo_salario.domain.scales import parse_roman
+from fondo_salario.domain.scales import parse_roman, to_roman
 from fondo_salario.domain.totals import area_totals, results_summary, structure_totals, worker_totals
-from fondo_salario.export.excel_report import to_roman
 from fondo_salario.importers.table import ImportFormatError, StructurePlan, WorkersPlan
 from fondo_salario.messages import describe_observations
 from fondo_salario.persistence.sqlite_repo import AreaInUseError, ProjectStore

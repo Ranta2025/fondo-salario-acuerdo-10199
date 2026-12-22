@@ -16,7 +16,7 @@ from fondo_salario.domain.calculation import CalculationResult
 from fondo_salario.domain.models import Settings
 from fondo_salario.domain.scales import to_roman
 from fondo_salario.domain.totals import area_totals, results_summary, worker_totals
-from fondo_salario.importers.table import add_data_sheets
+from fondo_salario.importers.table import add_data_sheets, excel_text
 from fondo_salario.messages import describe, describe_observations
 
 MONEY = "#,##0.00"
@@ -52,7 +52,9 @@ def _header(ws: Worksheet, row: int, labels: list[str]) -> None:
 
 def _row(ws: Worksheet, row: int, values: list, *, bold=False, fill=None, money_cols=()) -> None:
     for column, value in enumerate(values, start=1):
-        cell = ws.cell(row=row, column=column, value=value)
+        cell = ws.cell(row=row, column=column, value=excel_text(value))
+        if cell.data_type == "f":  # a name that starts with «=» is a name, not a formula
+            cell.data_type = "s"
         cell.border = BORDER
         if bold:
             cell.font = BOLD
@@ -244,7 +246,7 @@ def _totals_sheet(wb: Workbook, settings: Settings, result: CalculationResult, s
     labels_row = summary_row + 2
     ws.cell(row=labels_row, column=1, value="Observaciones").font = BOLD
     for offset, message in enumerate(describe_observations(result.issues), start=1):
-        ws.cell(row=labels_row + offset, column=1, value=message)
+        ws.cell(row=labels_row + offset, column=1, value=excel_text(message))
     ws.print_title_rows = None
     _finish(ws, [16, 20, 14, 22, 20, 14, 18])
 
@@ -305,7 +307,7 @@ def _parameters_sheet(
     ws.cell(row=row, column=1, value="Observaciones").font = BOLD
     messages = [describe(i) for i in result.issues] or ["Sin observaciones."]
     for offset, message in enumerate(messages, start=1):
-        ws.cell(row=row + offset, column=1, value=message)
+        ws.cell(row=row + offset, column=1, value=excel_text(message))
     _finish(ws, [50, 40])
 
 

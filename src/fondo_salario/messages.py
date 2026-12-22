@@ -22,7 +22,8 @@ _TEMPLATES = {
         "Datos no válidos en el trabajador {subject}: {detail}; se le asigna 0.00 hasta corregirlo."
     ),
     "undistributed": (
-        "Área {subject}: tiene monto asignado pero ningún trabajador elegible; ese dinero queda sin repartir."
+        "Área {subject}: tiene {detail} asignados pero ningún trabajador con derecho a cobro; "
+        "ese dinero queda sin repartir."
     ),
 }
 
@@ -39,7 +40,8 @@ def describe(issue: Issue) -> str:
     template = _TEMPLATES.get(issue.code)
     if template is None:
         return issue.message
-    return template.format(subject=issue.subject, detail=_DETAILS.get(issue.detail, "revise sus datos"))
+    detail = _DETAILS.get(issue.detail, issue.detail or "revise sus datos")
+    return template.format(subject=issue.subject, detail=detail)
 
 
 def describe_observations(issues: list[Issue]) -> list[str]:

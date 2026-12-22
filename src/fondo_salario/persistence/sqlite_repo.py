@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
@@ -77,24 +80,66 @@ class Project:
     workers: list[Worker]
 
 
+NOT_A_PROJECT = "El archivo no es un proyecto de este programa o está dañado."
+_TABLES = {"settings", "areas", "positions", "workers"}
+
+
 class ProjectStore:
     def __init__(self, path: str | Path, autosave: bool = True):
+        self.path = Path(path)
         self._autosave = autosave
         self._dirty = False
+        self._grouping = False
         self._conn = sqlite3.connect(str(path))
-        self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA foreign_keys = ON")
+        try:
+            self._conn.row_factory = sqlite3.Row
+            self._conn.execute("PRAGMA foreign_keys = ON")
+            self._prepare()
+        except BaseException as error:
+            self._conn.close()  # Windows cannot move or delete a file that stays open
+            if type(error) is sqlite3.DatabaseError:  # not its subclasses: a locked file is not a damaged one
+                raise ValueError(NOT_A_PROJECT) from error
+            raise
+
+    def _prepare(self) -> None:
+        """Create a new project, upgrade an old one, and refuse anything else without changing it."""
         version = self.schema_version
+        tables = {
+            row[0]
+            for row in self._conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+            )
+        }
         if version > SCHEMA_VERSION:
-            self._conn.close()
-            raise ValueError("this project was created by a newer version of the application")
+            raise ValueError("Este proyecto se creó con una versión más nueva del programa. Actualícelo.")
         if version == 0:
-            self._conn.executescript(SCHEMA)
-            self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-            self._write_settings(Settings(total_amount=Decimal("0")))
-            self._conn.commit()
+            unfinished = tables <= _TABLES and not (
+                "settings" in tables and self._conn.execute("SELECT 1 FROM settings").fetchone()
+            )
+            if not unfinished:
+                raise ValueError(NOT_A_PROJECT)
+            with self._atomic():
+                for table in ("workers", "positions", "areas", "settings"):
+                    self._conn.execute(f"DROP TABLE IF EXISTS {table}")
+                for statement in SCHEMA.split(";"):
+                    self._conn.execute(statement)
+                self._write_settings(Settings(total_amount=Decimal("0")))
+                self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        elif not _TABLES <= tables:
+            raise ValueError(NOT_A_PROJECT)
         elif version < SCHEMA_VERSION:
-            self._migrate(version)
+            with self._atomic():
+                self._migrate(version)
+
+    @contextmanager
+    def _atomic(self) -> Iterator[None]:
+        self._conn.execute("BEGIN")
+        try:
+            yield
+            self._conn.commit()
+        except BaseException:
+            self._conn.rollback()
+            raise
 
     def _migrate(self, version: int) -> None:
         if version < 2:
@@ -102,7 +147,6 @@ class ProjectStore:
         if version < 3:
             self._upgrade_old_default_settings()
         self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
-        self._conn.commit()
 
     def _upgrade_old_default_settings(self) -> None:
         """Move settings that still hold the previous defaults to the new regulation's values.
@@ -137,14 +181,27 @@ class ProjectStore:
         return self._conn.execute("PRAGMA user_version").fetchone()[0]
 
     def backup_to(self, path: str | Path) -> None:
-        """Save pending changes and write a consistent copy of the whole project to `path`."""
+        """Save pending changes and write a consistent copy of the whole project to `path`.
+
+        The copy is written next to its destination and then renamed, so an interrupted copy (a memory stick
+        taken out too early) never replaces a good one.
+        """
+        path = Path(path)
+        if path.exists() and os.path.samefile(path, self.path):
+            raise ValueError("La copia no puede ir en el mismo archivo del proyecto; elija otro nombre.")
         if self._dirty:
             self.save()  # SQLite cannot back up from a connection with an open write transaction
-        destination = sqlite3.connect(str(path))
+        partial = path.with_name(path.name + ".parte")
+        partial.unlink(missing_ok=True)
         try:
-            self._conn.backup(destination)
+            destination = sqlite3.connect(str(partial))
+            try:
+                self._conn.backup(destination)
+            finally:
+                destination.close()
+            os.replace(partial, path)
         finally:
-            destination.close()
+            partial.unlink(missing_ok=True)
 
     @property
     def dirty(self) -> bool:
@@ -160,10 +217,39 @@ class ProjectStore:
         self._dirty = False
 
     def _changed(self) -> None:
-        if self._autosave:
-            self._conn.commit()
-        else:
+        if self._grouping:
+            return  # `transaction` saves the whole group at the end
+        if not self._autosave:
             self._dirty = True
+            return
+        try:
+            self._conn.commit()
+        except BaseException:
+            self._conn.rollback()  # never leave half a change waiting for the next save
+            raise
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """Group several changes: all of them are saved together, or none if something fails."""
+        if self._grouping:
+            yield
+            return
+        if not self._conn.in_transaction:
+            self._conn.execute("BEGIN")
+        self._conn.execute("SAVEPOINT change_group")
+        self._grouping = True
+        try:
+            yield
+        except BaseException:
+            self._grouping = False
+            self._conn.execute("ROLLBACK TO change_group")
+            self._conn.execute("RELEASE change_group")
+            if not self._dirty:
+                self._conn.rollback()
+            raise
+        self._grouping = False
+        self._conn.execute("RELEASE change_group")
+        self._changed()
 
     def close(self) -> None:
         self._conn.close()
@@ -224,6 +310,27 @@ class ProjectStore:
         ]
         return Project(settings, areas, positions, workers)
 
+    def restore(self, project: Project) -> None:
+        """Replace everything stored with `project`, keeping its ids."""
+        with self.transaction():
+            for table in ("workers", "positions", "areas"):
+                self._conn.execute(f"DELETE FROM {table}")
+            self._write_settings(project.settings)
+            self._conn.executemany(
+                "INSERT INTO areas (id, name, sort_order) VALUES (?,?,?)",
+                [(a.id, a.name, a.order) for a in project.areas],
+            )
+            self._conn.executemany(
+                "INSERT INTO positions (area_id, name, approved, vacant, temp_vacant, salary,"
+                " months_unexecuted, distribute, id) VALUES (?,?,?,?,?,?,?,?,?)",
+                [(*_position_values(p), p.id) for p in project.positions],
+            )
+            self._conn.executemany(
+                "INSERT INTO workers (full_name, national_id, area_id, position_name, salary_group,"
+                " seniority_years, days_worked, contribution, eligible, id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                [(*_worker_values(w), w.id) for w in project.workers],
+            )
+
     # -- settings ----------------------------------------------------------
     def save_settings(self, settings: Settings) -> None:
         self._write_settings(settings)
@@ -268,16 +375,7 @@ class ProjectStore:
         cur = self._conn.execute(
             "INSERT INTO positions (area_id, name, approved, vacant, temp_vacant, salary,"
             " months_unexecuted, distribute) VALUES (?,?,?,?,?,?,?,?)",
-            (
-                p.area_id,
-                p.name,
-                p.approved,
-                p.vacant,
-                p.temp_vacant,
-                str(p.salary),
-                p.months_unexecuted,
-                p.distribute,
-            ),
+            _position_values(p),
         )
         self._changed()
         return replace(p, id=cur.lastrowid)
@@ -286,17 +384,7 @@ class ProjectStore:
         self._conn.execute(
             "UPDATE positions SET area_id=?, name=?, approved=?, vacant=?, temp_vacant=?, salary=?,"
             " months_unexecuted=?, distribute=? WHERE id=?",
-            (
-                p.area_id,
-                p.name,
-                p.approved,
-                p.vacant,
-                p.temp_vacant,
-                str(p.salary),
-                p.months_unexecuted,
-                p.distribute,
-                p.id,
-            ),
+            (*_position_values(p), p.id),
         )
         self._changed()
 
@@ -325,6 +413,19 @@ class ProjectStore:
     def delete_worker(self, worker_id: int) -> None:
         self._conn.execute("DELETE FROM workers WHERE id = ?", (worker_id,))
         self._changed()
+
+
+def _position_values(p: Position) -> tuple:
+    return (
+        p.area_id,
+        p.name,
+        p.approved,
+        p.vacant,
+        p.temp_vacant,
+        str(p.salary),
+        p.months_unexecuted,
+        p.distribute,
+    )
 
 
 def _worker_values(w: Worker) -> tuple:

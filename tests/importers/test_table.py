@@ -285,10 +285,11 @@ def test_clearing_keeps_the_parameters(tmp_path):
     with ProjectStore(tmp_path / "a.fsal") as a:
         ctl = _fill(Controller(a))
         assert ctl.clear_workers() == 2 and ctl.project.workers == [] and len(ctl.project.areas) == 2
+        assert ctl.clear_structure() == (0, 2, 2)
         ctl = _fill(Controller(a))
         counts = ctl.clear_structure()
         project = ctl.project
-        assert counts == (2, 4, 4)  # the second fill added a second set of areas and positions
+        assert counts == (2, 2, 2)
         assert project.areas == [] and project.positions == [] and project.workers == []
         assert project.settings.total_amount == D("1000.00")
 
@@ -373,3 +374,13 @@ def test_default_days_outside_the_valid_range_is_refused(tmp_path):
     path = book(tmp_path, workers=[["Ana Uno", "", "Dir", "", "XII", 5, "", 3, "No"]])
     with pytest.raises(ValueError, match="días por defecto"):
         read_workers(path, default_days=10_001)
+
+
+def test_semicolon_csv_with_decimal_commas_is_read_by_its_titles(tmp_path):
+    path = tmp_path / "areas.csv"
+    path.write_text(
+        ";".join(STRUCTURE_COLUMNS) + "\nDir, Oficina, Archivo;Jefe, a.i.;2;1;0;;1234,50;3\n", encoding="utf-8"
+    )
+    result = read_structure(path)
+    assert result.errors == []
+    assert (result.rows[0].area, result.rows[0].salary) == ("Dir, Oficina, Archivo", D("1234.50"))

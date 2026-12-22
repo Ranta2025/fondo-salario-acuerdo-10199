@@ -19,7 +19,16 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from fondo_salario.domain.models import Area, Position, Worker
+from fondo_salario.domain.models import (
+    MAX_DAYS,
+    MAX_PLACES,
+    MAX_SENIORITY,
+    MAX_UNEXECUTED_MONTHS,
+    Area,
+    Position,
+    Worker,
+)
+from fondo_salario.domain.money import parse_amount_text
 from fondo_salario.domain.scales import parse_roman, to_roman
 
 WORKERS_SHEET = "Trabajadores"
@@ -47,6 +56,7 @@ STRUCTURE_COLUMNS = [
     "Salario",
     "Meses",
 ]
+_CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 YES, NO = "Sí", "No"
 _YES_WORDS = {"si", "s", "x", "1", "true", "yes"}
 _NO_WORDS = {"no", "n", "0", "false", ""}
@@ -133,11 +143,9 @@ def _load(path: Path, sheet_name: str) -> list[list[object]]:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError:  # CSV saved by Excel on Windows
             text = raw.decode("cp1252", errors="replace")
-        try:
-            dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
-        except csv.Error:
-            dialect = csv.excel
-        return [list(row) for row in csv.reader(io.StringIO(text, newline=""), dialect)]
+        titles = text.split("\n", 1)[0]  # the fixed titles hold no separator, so the first row decides it
+        delimiter = max(",;\t", key=titles.count)
+        return [list(row) for row in csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)]
     raise ImportFormatError("Solo se pueden importar archivos de Excel (.xlsx) o CSV.")
 
 
@@ -152,6 +160,12 @@ def _columns(table: list[list[object]], expected: list[str], what: str) -> dict[
             "Use «Guardar plantilla» para obtener un archivo con la estructura correcta."
         )
     return {title: header[key(title)] for title in expected}
+
+
+def check_vacancies(approved: int, vacancies: int) -> None:
+    """There cannot be more vacancies (permanent and temporary) than approved places."""
+    if vacancies > approved:
+        raise ValueError(f"las vacantes y temporales ({vacancies}) superan las plazas aprobadas ({approved})")
 
 
 def _number(value: object, what: str, low: int, high: int, required: bool = True) -> int | None:
@@ -188,32 +202,20 @@ def _yes_no(value: object) -> bool:
 
 
 def _money(value: object) -> Decimal:
-    """Amount; a lone separator followed by exactly three digits is thousands, otherwise decimals."""
+    """Salary of the cell; a blank cell is 0."""
     if isinstance(value, (int, float, Decimal)) and not isinstance(value, bool):
-        text = str(value)  # a real number cell has no separator ambiguity: 1.234 is one and a bit
+        amount = Decimal(str(value))  # a number cell has no separator ambiguity: 1.234 is one and a bit
     else:
-        text = clean(value).replace(" ", "")
+        text = clean(value)
         if not text:
             return Decimal(0)
-        text = _text_amount(text)
-    try:
-        amount = Decimal(text)
-    except InvalidOperation:
-        raise ValueError(f"el salario debe ser un número («{text}»)") from None
+        try:
+            amount = parse_amount_text(text)
+        except InvalidOperation:
+            raise ValueError(f"el salario debe ser un número («{text}»)") from None
     if not amount.is_finite() or amount < 0:
-        raise ValueError(f"el salario debe ser un número positivo («{text}»)")
+        raise ValueError(f"el salario debe ser un número positivo («{clean(value)}»)")
     return amount
-
-
-def _text_amount(text: str) -> str:
-    """Typed amount as a plain decimal string."""
-    if "," in text and "." in text:  # the last one is the decimal separator
-        decimal = "," if text.rfind(",") > text.rfind(".") else "."
-        thousands = "." if decimal == "," else ","
-        return text.replace(thousands, "").replace(decimal, ".")
-    if re.fullmatch(r"\d{1,3}([.,]\d{3})+", text):
-        return re.sub(r"[.,]", "", text)
-    return text.replace(",", ".")
 
 
 def read_workers(path: str | Path, default_days: int | None = None) -> ReadResult:
@@ -222,7 +224,7 @@ def read_workers(path: str | Path, default_days: int | None = None) -> ReadResul
     A blank «Días» takes `default_days` when it is given (the app passes Meses a pagar ×
     Días esperados por mes); without it the column stays required.
     """
-    if default_days is not None and not 0 <= default_days <= 10_000:
+    if default_days is not None and not 0 <= default_days <= MAX_DAYS:
         raise ValueError("los días por defecto deben ser un entero entre 0 y 10000")
     table = _load(Path(path), WORKERS_SHEET)
     cols = _columns(table, WORKERS_COLUMNS, "trabajadores")
@@ -241,7 +243,7 @@ def read_workers(path: str | Path, default_days: int | None = None) -> ReadResul
             area = clean(cell("Área"))
             if not area:
                 raise ValueError("falta el área")
-            days = _number(cell("Días"), "los días", 0, 10_000, required=default_days is None)
+            days = _number(cell("Días"), "los días", 0, MAX_DAYS, required=default_days is None)
             result.rows.append(
                 WorkerRow(
                     line,
@@ -250,7 +252,7 @@ def read_workers(path: str | Path, default_days: int | None = None) -> ReadResul
                     area,
                     clean(cell("Cargo")),
                     _group(cell("Grupo")),
-                    _number(cell("Antigüedad"), "la antigüedad", 0, 60),
+                    _number(cell("Antigüedad"), "la antigüedad", 0, MAX_SENIORITY),
                     default_days if days is None else days,
                     _number(cell("Contribución"), "la contribución", 1, 5),
                     _yes_no(cell("Derecho a cobro")),
@@ -278,19 +280,18 @@ def read_structure(path: str | Path) -> ReadResult:
             if not area:
                 raise ValueError("falta el área")
             row = StructureRow(line, area, clean(cell("Cargo")))
-            row.approved = _number(cell("Aprobadas"), "las aprobadas", 0, 10_000, required=False) or 0
-            row.vacant = _number(cell("Vacantes"), "las vacantes", 0, 10_000, required=False) or 0
-            row.temp_vacant = _number(cell("Temporales"), "las temporales", 0, 10_000, required=False) or 0
+            row.approved = _number(cell("Aprobadas"), "las aprobadas", 0, MAX_PLACES, required=False) or 0
+            row.vacant = _number(cell("Vacantes"), "las vacantes", 0, MAX_PLACES, required=False) or 0
+            row.temp_vacant = (
+                _number(cell("Temporales"), "las temporales", 0, MAX_PLACES, required=False) or 0
+            )
             row.distribute = _number(
-                cell("Vacantes a distribuir"), "las vacantes a distribuir", 0, 10_000, False
+                cell("Vacantes a distribuir"), "las vacantes a distribuir", 0, MAX_PLACES, False
             )
             row.salary = _money(cell("Salario"))
-            row.months_unexecuted = _number(cell("Meses"), "los meses", 0, 120, required=False) or 0
+            row.months_unexecuted = _number(cell("Meses"), "los meses", 0, MAX_UNEXECUTED_MONTHS, False) or 0
             total = row.vacant + row.temp_vacant
-            if total > row.approved:
-                raise ValueError(
-                    f"las vacantes y temporales ({total}) superan las plazas aprobadas ({row.approved})"
-                )
+            check_vacancies(row.approved, total)
             if row.distribute is not None and row.distribute > total:
                 raise ValueError(
                     f"las vacantes a distribuir ({row.distribute}) superan las vacantes ({total})"
@@ -385,6 +386,18 @@ def _write_header(ws, titles: list[str], widths: list[int]) -> None:
     ws.freeze_panes = "A2"
 
 
+def excel_text(value: object) -> object:
+    """Value as Excel can store it: without the control characters that make openpyxl refuse the cell."""
+    return _CONTROL_CHARACTERS.sub("", value) if isinstance(value, str) else value
+
+
+def append_row(ws, values: list[object]) -> None:
+    ws.append([excel_text(v) for v in values])
+    for cell in ws[ws.max_row]:
+        if cell.data_type == "f":  # a name that starts with «=» is a name, not a formula
+            cell.data_type = "s"
+
+
 def add_data_sheets(wb, areas: list[Area], positions: list[Position], workers: list[Worker]) -> None:
     """«Trabajadores» and «Áreas y cargos» in the exact structure that the import reads."""
     from openpyxl.worksheet.datavalidation import DataValidation
@@ -394,7 +407,8 @@ def add_data_sheets(wb, areas: list[Area], positions: list[Position], workers: l
     _write_header(ws, WORKERS_COLUMNS, [34, 20, 34, 28, 9, 13, 8, 14, 16])
     for w in workers:
         group = to_roman(w.salary_group) if 1 <= w.salary_group <= 25 else ""
-        ws.append(
+        append_row(
+            ws,
             [
                 w.full_name,
                 w.national_id,
@@ -405,7 +419,7 @@ def add_data_sheets(wb, areas: list[Area], positions: list[Position], workers: l
                 w.days_worked,
                 w.contribution,
                 YES if w.eligible else NO,
-            ]
+            ],
         )
     last = max(ws.max_row, 1000)
     for row in range(2, last + 1):  # ID numbers keep their leading zeros, also for rows typed later
@@ -422,12 +436,16 @@ def add_data_sheets(wb, areas: list[Area], positions: list[Position], workers: l
 
     ws = wb.create_sheet(STRUCTURE_SHEET)
     _write_header(ws, STRUCTURE_COLUMNS, [34, 40, 11, 10, 12, 22, 12, 9])
+    by_area: dict[int, list[Position]] = {}
+    for p in positions:
+        by_area.setdefault(p.area_id, []).append(p)
     for area in areas:
-        members = [p for p in positions if p.area_id == area.id]
+        members = by_area.get(area.id, [])
         if not members:
-            ws.append([area.name])
+            append_row(ws, [area.name])
         for p in members:
-            ws.append(
+            append_row(
+                ws,
                 [
                     area.name,
                     p.name,
@@ -437,7 +455,7 @@ def add_data_sheets(wb, areas: list[Area], positions: list[Position], workers: l
                     p.distribute,
                     float(p.salary),
                     p.months_unexecuted,
-                ]
+                ],
             )
 
 

@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from fondo_salario.domain.calculation import CalculationResult, calculate
 from fondo_salario.domain.models import Area, Position, Settings, Worker
+from fondo_salario.domain.money import parse_amount_text, to_cents
 from fondo_salario.export.diagnostic import Diagnostic, build_diagnostic, write_diagnostic
-from fondo_salario.export.excel_report import export_report
 from fondo_salario.importers.table import (
     StructurePlan,
     WorkersPlan,
@@ -51,10 +53,17 @@ class ImportSummary:
     skipped: list[str] = field(default_factory=list)  # rows that could not be used, with the reason
 
 
+UNDO_LIMIT = 30
+
+
 class Controller:
+    """The open project. Every action is saved whole (or not at all) and can be undone."""
+
     def __init__(self, store: ProjectStore):
         self._store = store
         self.project: Project = store.load()
+        self._undo: list[tuple[str, Project]] = []
+        self._calculated: tuple[Project, CalculationResult] | None = None
 
     @property
     def dirty(self) -> bool:
@@ -65,6 +74,7 @@ class Controller:
 
     def discard(self) -> None:
         self._store.discard()
+        self._undo.clear()
         self.refresh()
 
     def refresh(self) -> Project:
@@ -78,86 +88,125 @@ class Controller:
         return next(w for w in self.project.workers if w.id == worker_id)
 
     def calculation(self) -> CalculationResult:
+        """The distribution for the current data; computed again only after a change."""
         p = self.project
-        return calculate(p.settings, p.areas, p.positions, p.workers)
+        if self._calculated is None or self._calculated[0] is not p:
+            self._calculated = (p, calculate(p.settings, p.areas, p.positions, p.workers))
+        return self._calculated[1]
 
-    # -- settings / areas / positions / workers (thin wrappers that keep state fresh) ----
+    # -- undo -----------------------------------------------------------------------------
+    @contextmanager
+    def _action(self, label: str) -> Iterator[None]:
+        """One action of the user: saved as a whole and added to the list of what can be undone."""
+        before = self.project
+        try:
+            with self._store.transaction():
+                yield
+        finally:
+            self.refresh()
+        if self.project != before:
+            self._undo = [*self._undo, (label, before)][-UNDO_LIMIT:]
+
+    @property
+    def undo_label(self) -> str | None:
+        """What «Deshacer» would undo, or None when there is nothing to undo."""
+        return self._undo[-1][0] if self._undo else None
+
+    def undo(self) -> str | None:
+        if not self._undo:
+            return None
+        label, before = self._undo[-1]
+        self._store.restore(before)
+        self._undo.pop()
+        self.refresh()
+        return label
+
+    def replace_project(self, project: Project, label: str) -> None:
+        """Put the content of another project (a safety copy) in this one."""
+        with self._action(label):
+            self._store.restore(project)
+
+    # -- settings / areas / positions / workers -------------------------------------------
     def save_settings(self, settings: Settings) -> None:
         old = self.project.settings
-        self._store.save_settings(settings)
-        if settings.default_days != old.default_days:
-            # Workers still at the old default follow the new months × expected days;
-            # days edited by hand (different from the old default) stay as they are.
-            for worker in self.project.workers:
-                if worker.days_worked == old.default_days:
-                    self._store.update_worker(replace(worker, days_worked=settings.default_days))
-        self.refresh()
+        with self._action("cambiar los parámetros"):
+            self._store.save_settings(settings)
+            if settings.default_days != old.default_days:
+                # Workers still at the old default follow the new months × expected days;
+                # days edited by hand (different from the old default) stay as they are.
+                for worker in self.project.workers:
+                    if worker.days_worked == old.default_days:
+                        self._store.update_worker(replace(worker, days_worked=settings.default_days))
+
+    def _check_area_name(self, name: str, area_id: int = 0) -> None:
+        """Workers are assigned and imported by the name of their area, so it cannot be repeated."""
+        for area in self.project.areas:
+            if area.id != area_id and key(area.name) == key(name):
+                raise ValueError(f"Ya existe un área llamada «{area.name}».")
 
     def add_area(self, name: str) -> Area:
-        area = self._store.add_area(name)
-        self.refresh()
-        return area
+        self._check_area_name(name)
+        with self._action("agregar el área"):
+            return self._store.add_area(name)
 
     def rename_area(self, area_id: int, name: str) -> None:
-        self._store.rename_area(area_id, name)
-        self.refresh()
+        self._check_area_name(name, area_id)
+        with self._action("renombrar el área"):
+            self._store.rename_area(area_id, name)
 
     def delete_area(self, area_id: int) -> None:
-        self._store.delete_area(area_id)
-        self.refresh()
+        with self._action("eliminar el área"):
+            self._store.delete_area(area_id)
 
     def add_position(self, position: Position) -> Position:
-        saved = self._store.add_position(position)
-        self.refresh()
-        return saved
+        with self._action("agregar el cargo"):
+            return self._store.add_position(position)
 
     def update_position(self, position: Position) -> None:
-        self._store.update_position(position)
-        self.refresh()
+        with self._action("editar el cargo"):
+            self._store.update_position(position)
 
     def delete_position(self, position_id: int) -> None:
-        self._store.delete_position(position_id)
-        self.refresh()
+        with self._action("eliminar el cargo"):
+            self._store.delete_position(position_id)
 
     def add_worker(self, worker: Worker) -> Worker:
-        saved = self._store.add_worker(worker)
-        self.refresh()
-        return saved
+        with self._action("agregar el trabajador"):
+            return self._store.add_worker(worker)
 
     def update_worker(self, worker: Worker) -> None:
-        self._store.update_worker(worker)
-        self.refresh()
+        with self._action("editar el trabajador"):
+            self._store.update_worker(worker)
 
     def set_eligible(self, worker_ids: list[int], eligible: bool) -> None:
         """Give or take away the right to collect for several workers at once."""
         wanted = set(worker_ids)
-        for worker in self.project.workers:
-            if worker.id in wanted and worker.eligible != eligible:
-                self._store.update_worker(replace(worker, eligible=eligible))
-        self.refresh()
+        with self._action("dar derecho a cobro" if eligible else "quitar derecho a cobro"):
+            for worker in self.project.workers:
+                if worker.id in wanted and worker.eligible != eligible:
+                    self._store.update_worker(replace(worker, eligible=eligible))
+
+    def delete_workers(self, worker_ids: list[int]) -> None:
+        with self._action("eliminar trabajadores" if len(worker_ids) > 1 else "eliminar el trabajador"):
+            for worker_id in worker_ids:
+                self._store.delete_worker(worker_id)
 
     def delete_worker(self, worker_id: int) -> None:
-        self._store.delete_worker(worker_id)
-        self.refresh()
+        self.delete_workers([worker_id])
 
     def clear_workers(self) -> int:
         """Delete every worker (areas, positions and parameters stay). Returns how many were deleted."""
-        workers = list(self.project.workers)
-        for worker in workers:
-            self._store.delete_worker(worker.id)
-        self.refresh()
-        return len(workers)
+        project = self.project
+        with self._action("vaciar los trabajadores"):
+            self._store.restore(replace(project, workers=[]))
+        return len(project.workers)
 
     def clear_structure(self) -> tuple[int, int, int]:
         """Delete every worker, position and area (the parameters stay): (workers, positions, areas)."""
         project = self.project
-        workers = self.clear_workers()
-        for position in project.positions:
-            self._store.delete_position(position.id)
-        for area in project.areas:
-            self._store.delete_area(area.id)
-        self.refresh()
-        return workers, len(project.positions), len(project.areas)
+        with self._action("vaciar todo"):
+            self._store.restore(replace(project, areas=[], positions=[], workers=[]))
+        return len(project.workers), len(project.positions), len(project.areas)
 
     # -- imports (fixed structure, add-only) -------------------------------------------------
     def plan_workers_import(self, path: str | Path) -> WorkersPlan:
@@ -172,22 +221,22 @@ class Controller:
     def apply_workers_import(self, plan: WorkersPlan) -> ImportSummary:
         """Add the new workers (without the right to collect unless the file says so)."""
         areas = {key(a.name): a.id for a in self.project.areas}
-        for row in plan.new:
-            self._store.add_worker(
-                Worker(
-                    id=0,
-                    full_name=row.name,
-                    national_id=row.national_id,
-                    area_id=areas[key(row.area)],
-                    position_name=row.position,
-                    salary_group=row.salary_group,
-                    seniority_years=row.seniority_years,
-                    days_worked=row.days_worked,
-                    contribution=row.contribution,
-                    eligible=row.eligible,
+        with self._action("importar trabajadores"):
+            for row in plan.new:
+                self._store.add_worker(
+                    Worker(
+                        id=0,
+                        full_name=row.name,
+                        national_id=row.national_id,
+                        area_id=areas[key(row.area)],
+                        position_name=row.position,
+                        salary_group=row.salary_group,
+                        seniority_years=row.seniority_years,
+                        days_worked=row.days_worked,
+                        contribution=row.contribution,
+                        eligible=row.eligible,
+                    )
                 )
-            )
-        self.refresh()
         return ImportSummary(
             workers_added=len(plan.new), unchanged=plan.unchanged, skipped=list(plan.skipped)
         )
@@ -195,23 +244,23 @@ class Controller:
     def apply_structure_import(self, plan: StructurePlan) -> ImportSummary:
         """Add the new areas and positions."""
         areas = {key(a.name): a.id for a in self.project.areas}
-        for name in plan.new_areas:
-            areas[key(name)] = self._store.add_area(name).id
-        for row in plan.new_positions:
-            self._store.add_position(
-                Position(
-                    0,
-                    areas[key(row.area)],
-                    row.position,
-                    row.approved,
-                    row.vacant,
-                    row.temp_vacant,
-                    row.salary,
-                    row.months_unexecuted,
-                    row.distribute,
+        with self._action("importar áreas y cargos"):
+            for name in plan.new_areas:
+                areas[key(name)] = self._store.add_area(name).id
+            for row in plan.new_positions:
+                self._store.add_position(
+                    Position(
+                        0,
+                        areas[key(row.area)],
+                        row.position,
+                        row.approved,
+                        row.vacant,
+                        row.temp_vacant,
+                        row.salary,
+                        row.months_unexecuted,
+                        row.distribute,
+                    )
                 )
-            )
-        self.refresh()
         return ImportSummary(
             areas_added=len(plan.new_areas),
             positions_added=len(plan.new_positions),
@@ -231,7 +280,20 @@ class Controller:
         write_diagnostic(path, self.diagnostic(on))
 
     def export(self, path: str | Path) -> None:
+        from fondo_salario.export.excel_report import export_report  # openpyxl is slow to load: only here
+
         export_report(path, self.project.settings, self.calculation())
+
+
+def parse_amount(text: str) -> Decimal:
+    """Amount of money typed in a form, in whole cents; ValueError when it is not a positive amount."""
+    try:
+        amount = parse_amount_text(text)
+    except InvalidOperation:
+        raise ValueError("debe ser un número, por ejemplo 15000.50") from None
+    if amount < 0:
+        raise ValueError("no puede ser negativo")
+    return to_cents(amount)
 
 
 def parse_money(text: str) -> Decimal:

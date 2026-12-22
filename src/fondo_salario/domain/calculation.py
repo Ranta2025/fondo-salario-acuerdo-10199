@@ -169,9 +169,13 @@ def calculate(
         else:
             scored[worker.id] = _score_worker(worker, settings)
 
+    scored_by_area: dict[int, list[Worker]] = {}
+    for worker in workers:
+        if worker.id in scored:
+            scored_by_area.setdefault(worker.area_id, []).append(worker)
     results: dict[int, WorkerResult] = {}
     for area_result in area_results:
-        members = [w for w in workers if w.area_id == area_result.area.id and w.id in scored]
+        members = scored_by_area.get(area_result.area.id, [])
         coefficients = [scored[w.id][4] for w in members]
         shares = allocate(area_result.amount, coefficients)
         area_coefficient = sum(coefficients, Decimal(0))
@@ -181,6 +185,7 @@ def calculate(
                     "undistributed",
                     f"{area_result.area.name}: {area_result.amount} has no eligible worker",
                     area_result.area.name,
+                    f"{area_result.amount:,.2f}",
                 )
             )
         if area_result.amount == 0 and members and settings.total_amount > 0 and total_unexecuted > 0:

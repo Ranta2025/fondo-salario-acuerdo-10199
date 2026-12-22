@@ -9,6 +9,12 @@ from fondo_salario.domain.scales import (
     Bands,
 )
 
+# Limits shared by the forms and the import, so that everything the program exports can be imported again.
+MAX_PLACES = 10_000
+MAX_UNEXECUTED_MONTHS = 120
+MAX_SENIORITY = 60
+MAX_DAYS = 10_000
+
 
 @dataclass(frozen=True)
 class Settings:
