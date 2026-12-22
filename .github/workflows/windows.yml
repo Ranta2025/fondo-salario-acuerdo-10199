@@ -7,11 +7,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,10 +23,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -e ".[dev]" pyinstaller
+      - name: Check that the tag is the version of the program
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: python packaging/release.py check ${{ github.ref_name }}
       - name: Test and lint
+        timeout-minutes: 10
         run: |
           pytest -q
-          ruff check src tests
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ruff check src tests packaging
       - name: Check tkinter is available
         run: python -c "import struct, tkinter; print('tk', tkinter.TkVersion, struct.calcsize('P')*8, 'bit')"
       - name: Build application folder
@@ -39,16 +45,44 @@ jobs:
       - name: Smoke-test the packaged application
         shell: pwsh
         run: |
-          $p = Start-Process dist/FondoSalario/FondoSalario.exe -ArgumentList "--selftest" -PassThru
-          if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "the packaged app did not finish its self-test" }
-          if ($p.ExitCode -ne 0) { throw "self-test failed with exit code $($p.ExitCode)" }
-          Write-Host "self-test OK"
+          foreach ($test in "--selftest", "--selftest-connection") {
+            $p = Start-Process dist/FondoSalario/FondoSalario.exe -ArgumentList $test -PassThru
+            if (-not $p.WaitForExit(90000)) { $p.Kill(); throw "$test did not finish" }
+            if ($p.ExitCode -ne 0) { throw "$test failed with exit code $($p.ExitCode)" }
+            Write-Host "$test OK"
+          }
+      - name: Test a real update with the packaged application
+        shell: pwsh
+        timeout-minutes: 6
+        run: ./packaging/test_update.ps1 dist/FondoSalario
       - uses: actions/upload-artifact@v4
         with:
           name: FondoSalario-windows
           path: dist/FondoSalario-windows.zip
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          files: dist/FondoSalario-windows.zip
+          name: FondoSalario-windows
+          path: dist
+      - name: Publish
+        # A draft is never "latest": the installed programs keep seeing the previous update.json until
+        # both files of this release are complete.
+        run: |
+          python3 packaging/release.py manifest dist/FondoSalario-windows.zip dist
+          gh release view "$TAG" >/dev/null 2>&1 ||
+            gh release create "$TAG" --verify-tag --draft --title "$TAG" --notes-file dist/notes.md
+          gh release upload "$TAG" dist/FondoSalario-windows.zip --clobber
+          gh release upload "$TAG" dist/update.json --clobber
+          gh release edit "$TAG" --draft=false --latest
