@@ -379,7 +379,8 @@ def test_default_days_outside_the_valid_range_is_refused(tmp_path):
 def test_semicolon_csv_with_decimal_commas_is_read_by_its_titles(tmp_path):
     path = tmp_path / "areas.csv"
     path.write_text(
-        ";".join(STRUCTURE_COLUMNS) + "\nDir, Oficina, Archivo;Jefe, a.i.;2;1;0;;1234,50;3\n", encoding="utf-8"
+        ";".join(STRUCTURE_COLUMNS) + "\nDir, Oficina, Archivo;Jefe, a.i.;2;1;0;;1234,50;3\n",
+        encoding="utf-8",
     )
     result = read_structure(path)
     assert result.errors == []

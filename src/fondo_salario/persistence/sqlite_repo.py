@@ -68,6 +68,10 @@ CREATE TABLE workers (
 """
 
 
+class NotAProjectError(ValueError):
+    """The file is damaged or belongs to another program."""
+
+
 class AreaInUseError(Exception):
     """The area still has workers assigned."""
 
@@ -98,7 +102,7 @@ class ProjectStore:
         except BaseException as error:
             self._conn.close()  # Windows cannot move or delete a file that stays open
             if type(error) is sqlite3.DatabaseError:  # not its subclasses: a locked file is not a damaged one
-                raise ValueError(NOT_A_PROJECT) from error
+                raise NotAProjectError(NOT_A_PROJECT) from error
             raise
 
     def _prepare(self) -> None:
@@ -117,7 +121,7 @@ class ProjectStore:
                 "settings" in tables and self._conn.execute("SELECT 1 FROM settings").fetchone()
             )
             if not unfinished:
-                raise ValueError(NOT_A_PROJECT)
+                raise NotAProjectError(NOT_A_PROJECT)
             with self._atomic():
                 for table in ("workers", "positions", "areas", "settings"):
                     self._conn.execute(f"DROP TABLE IF EXISTS {table}")
@@ -126,7 +130,7 @@ class ProjectStore:
                 self._write_settings(Settings(total_amount=Decimal("0")))
                 self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
         elif not _TABLES <= tables:
-            raise ValueError(NOT_A_PROJECT)
+            raise NotAProjectError(NOT_A_PROJECT)
         elif version < SCHEMA_VERSION:
             with self._atomic():
                 self._migrate(version)

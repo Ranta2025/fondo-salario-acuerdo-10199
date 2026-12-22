@@ -8,6 +8,14 @@ import pytest
 from fondo_salario.domain.models import Position, Settings, Worker
 from fondo_salario.persistence.sqlite_repo import ProjectStore
 from fondo_salario.ui import app as app_module
+from fondo_salario.ui.theme import PALETTE
+from fondo_salario.ui.widgets import money_text
+
+
+@pytest.fixture(autouse=True)
+def _own_data_folder(tmp_path, monkeypatch):
+    """Never touch the project, the preferences or the copies of whoever runs the tests."""
+    monkeypatch.setenv("FONDO_SALARIO_DATA_DIR", str(tmp_path / "datos"))
 
 
 @pytest.fixture
@@ -157,16 +165,18 @@ def test_filter_by_right_to_collect(window):
 
 
 def test_contribution_labels_follow_the_regulation():
-    assert app_module.CONTRIBUTION_CHOICES == [
+    from fondo_salario.ui import values
+
+    assert values.CONTRIBUTION_CHOICES == [
         "5 - Excepcional",
         "4 - Bueno",
         "3 - Satisfactorio",
         "2 - Regular",
         "1 - Sin bonificación",
     ]
-    assert app_module.contribution_from_text("4 - Bueno") == 4
-    assert app_module.contribution_from_text("1 - Sin bonificación") == 1
-    assert app_module.contribution_label(3) == "3 - Satisfactorio"
+    assert values.contribution_from_text("4 - Bueno") == 4
+    assert values.contribution_from_text("1 - Sin bonificación") == 1
+    assert values.contribution_label(3) == "3 - Satisfactorio"
 
 
 # --- import with the fixed structure -------------------------------------------------------
@@ -284,7 +294,7 @@ def test_template_has_the_structure_and_can_be_saved(window, monkeypatch, tmp_pa
 
     out = tmp_path / "plantilla.xlsx"
     monkeypatch.setattr(app_module.filedialog, "asksaveasfilename", lambda *a, **k: str(out))
-    monkeypatch.setattr(app_module.messagebox, "showinfo", lambda *a, **k: None)
+    monkeypatch.setattr(app_module.messagebox, "askyesno", lambda *a, **k: False)
     window.save_template()
     wb = load_workbook(out)
     assert wb.sheetnames == ["Trabajadores", "Áreas y cargos", "Instrucciones"]
@@ -404,7 +414,7 @@ def test_diagnostic_is_saved_as_a_word_file(window, monkeypatch, tmp_path):
     out = tmp_path / "diagnostico.docx"
     monkeypatch.setattr(app_module.filedialog, "asksaveasfilename", lambda *a, **k: str(out))
     shown = []
-    monkeypatch.setattr(app_module.messagebox, "showinfo", lambda t, m, **k: shown.append(m))
+    monkeypatch.setattr(app_module.messagebox, "askyesno", lambda t, m, **k: shown.append(m))
     window.export_diagnostic()
     import zipfile
 
@@ -451,7 +461,7 @@ def test_structure_table_shows_the_share_and_amount_of_each_area(window):
     by_area = {a.area.id: a for a in result.areas}
     for a in (area, other):
         values = tab.tree.item(f"a{a.id}", "values")
-        assert tuple(values[-2:]) == (f"{by_area[a.id].pct:.2f}", app_module.money_text(by_area[a.id].amount))
+        assert tuple(values[-2:]) == (f"{by_area[a.id].pct:.2f}", money_text(by_area[a.id].amount))
         (child,) = tab.tree.get_children(f"a{a.id}")
         assert tuple(tab.tree.item(child, "values")[-2:]) == ("", "")  # positions carry no amount
     (total_row,) = tab.totals.get_children()
@@ -464,9 +474,9 @@ def test_workers_table_shows_the_amount_of_each_worker_and_the_total_of_each_are
     by_worker = {r.worker.id: r for r in result.workers}
     for area_id in (area.id, other.id):
         expected = sum(r.amount for r in result.workers if r.worker.area_id == area_id)
-        assert tab.tree.item(f"a{area_id}", "values")[-1] == app_module.money_text(expected)
+        assert tab.tree.item(f"a{area_id}", "values")[-1] == money_text(expected)
         for child in tab.tree.get_children(f"a{area_id}"):
-            assert tab.tree.item(child, "values")[-1] == app_module.money_text(by_worker[int(child)].amount)
+            assert tab.tree.item(child, "values")[-1] == money_text(by_worker[int(child)].amount)
 
 
 def test_results_tab_has_only_two_small_total_tables(window):
@@ -612,7 +622,7 @@ def test_new_worker_days_default_to_months_times_expected_days_and_stay_editable
         seen.append(dict(initial))
         return None
 
-    monkeypatch.setattr(app_module, "ask_form", fake_form)
+    monkeypatch.setattr("fondo_salario.ui.forms.ask_form", fake_form)
     window.ctl.save_settings(Settings(total_amount=D("0"), months_paid=4, expected_days_per_month=20))
     tab = window.tabs["3. Trabajadores"]
     tab.add()
@@ -638,8 +648,8 @@ def test_icon_assets_exist_and_the_bundled_path_is_preferred(tmp_path, monkeypat
 
 def test_window_loads_the_icon_and_uses_the_palette(window):
     assert window._icon_image.width() > 0 and window._icon_image.height() > 0
-    assert str(window.cget("background")) == app_module.PALETTE["bg"]
+    assert str(window.cget("background")) == PALETTE["bg"]
     issues = window.tabs["4. Resultados"].issues
-    assert str(issues.cget("background")) == app_module.PALETTE["issues_bg"]
+    assert str(issues.cget("background")) == PALETTE["issues_bg"]
     odd = window.tabs["3. Trabajadores"].tree.tag_configure("odd", "background")
-    assert str(odd) == app_module.COLOR_STRIPE
+    assert str(odd) == PALETTE["stripe"]
