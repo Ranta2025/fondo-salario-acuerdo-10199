@@ -3,7 +3,8 @@
 param([Parameter(Mandatory)][string]$Package)
 $ErrorActionPreference = "Stop"
 $package = (Resolve-Path $Package).Path
-$root = Join-Path ([IO.Path]::GetTempPath()) ("actualización de prueba " + [Guid]::NewGuid().ToString("N").Substring(0, 8))
+$id = [Guid]::NewGuid().ToString("N").Substring(0, 8)
+$root = Join-Path ([IO.Path]::GetTempPath()) "actualización de prueba $id"
 $installed = Join-Path $root "Mis programas\FondoSalario"
 $new = Join-Path $root "descargas\FondoSalario"
 $env:FONDO_SALARIO_DATA_DIR = Join-Path $root "datos"
@@ -25,9 +26,9 @@ function Assert-Updated {
     if ($left) { throw "the update left $($left.Name) behind" }
 }
 
-function Get-Installed {
-    Get-Process FondoSalario -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -eq (Join-Path $installed "FondoSalario.exe") }
+function Get-Mine([string]$folder = "") {
+    # by the unique part of the path: the temporary folder may be written in its short form (RUNNER~1)
+    Get-Process FondoSalario -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "*$id\$folder*" }
 }
 
 function Start-Old {
@@ -65,12 +66,12 @@ try {
     $old.Kill()
     if (-not $installer.WaitForExit(90000)) { $installer.Kill(); throw "the installer window did not finish" }
     Start-Sleep 6
-    if (-not (Get-Installed)) { throw "the program did not open again" }
+    if (-not (Get-Mine "Mis programas")) { throw "the program did not open again" }
     Assert-Updated
     Write-Host "update OK"
 }
 finally {
-    Get-Process FondoSalario -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-Mine | Stop-Process -Force
     Start-Sleep 2
     Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue
 }

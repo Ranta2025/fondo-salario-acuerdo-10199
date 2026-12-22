@@ -392,10 +392,13 @@ def excel_text(value: object) -> object:
 
 
 def append_row(ws, values: list[object]) -> None:
-    ws.append([excel_text(v) for v in values])
-    for cell in ws[ws.max_row]:
+    from openpyxl.cell import WriteOnlyCell
+
+    cells = [WriteOnlyCell(ws, excel_text(value)) for value in values]
+    for cell in cells:
         if cell.data_type == "f":  # a name that starts with «=» is a name, not a formula
             cell.data_type = "s"
+    ws.append(cells)
 
 
 def add_data_sheets(wb, areas: list[Area], positions: list[Position], workers: list[Worker]) -> None:

@@ -117,8 +117,8 @@ class ProjectStore:
         if version > SCHEMA_VERSION:
             raise ValueError("Este proyecto se creó con una versión más nueva del programa. Actualícelo.")
         if version == 0:
-            unfinished = tables <= _TABLES and not (
-                "settings" in tables and self._conn.execute("SELECT 1 FROM settings").fetchone()
+            unfinished = tables <= _TABLES and not any(
+                self._conn.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone() for table in tables
             )
             if not unfinished:
                 raise NotAProjectError(NOT_A_PROJECT)
@@ -241,11 +241,15 @@ class ProjectStore:
         if not self._conn.in_transaction:
             self._conn.execute("BEGIN")
         self._conn.execute("SAVEPOINT change_group")
+        before = self._conn.total_changes
         self._grouping = True
         try:
             yield
         except BaseException:
             self._grouping = False
+            if not self._conn.in_transaction:  # SQLite already undid everything (full disk, lost drive)
+                self._dirty = False
+                raise
             self._conn.execute("ROLLBACK TO change_group")
             self._conn.execute("RELEASE change_group")
             if not self._dirty:
@@ -253,7 +257,10 @@ class ProjectStore:
             raise
         self._grouping = False
         self._conn.execute("RELEASE change_group")
-        self._changed()
+        if self._conn.total_changes != before:
+            self._changed()
+        elif not self._dirty:
+            self._conn.rollback()  # nothing was written: only end the transaction
 
     def close(self) -> None:
         self._conn.close()

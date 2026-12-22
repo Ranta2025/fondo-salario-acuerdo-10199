@@ -369,3 +369,17 @@ def test_old_downloads_are_deleted_but_a_cut_one_can_go_on(start):
 def test_closing_while_a_search_is_waiting_leaves_nothing_behind(window):
     window.tabs[WORKERS].search.set("a")
     window.on_close()  # Tk would complain about the timer of a window that no longer exists
+
+
+def test_a_second_start_with_a_project_says_that_it_was_not_opened(
+    data, dialogs, start, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(app_module, "App", lambda *_a: pytest.fail("a second window was opened"))
+    monkeypatch.setattr(SingleInstance, "show_the_open_one", lambda _self: True)
+    first = SingleInstance(paths.app_data_dir())
+    assert first.acquire()
+    assert app_module.main([str(tmp_path / "otro.fsal")]) == 1
+    first.release()
+    assert (
+        dialogs[-1][0] == "showwarning" and "otro.fsal" in dialogs[-1][1] and "no se abrió" in dialogs[-1][1]
+    )

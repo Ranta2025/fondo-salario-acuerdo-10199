@@ -1,3 +1,5 @@
+import contextlib
+import sqlite3
 from dataclasses import replace
 from decimal import Decimal as D
 
@@ -308,3 +310,33 @@ def test_a_new_project_interrupted_while_being_created_is_created_again(tmp_path
     path.touch()  # what a power cut leaves: the file exists but nothing was committed
     with ProjectStore(path) as s:
         assert s.load().areas == []
+
+
+def test_a_database_of_another_program_with_a_table_called_workers_is_not_touched(tmp_path):
+    path = tmp_path / "otra.db"
+    with contextlib.closing(sqlite3.connect(path)) as other:
+        other.execute("CREATE TABLE workers (name TEXT)")
+        other.execute("INSERT INTO workers VALUES ('de otro programa')")
+        other.commit()
+    with pytest.raises(ValueError):
+        ProjectStore(path)
+    with contextlib.closing(sqlite3.connect(path)) as other:
+        assert other.execute("SELECT name FROM workers").fetchall() == [("de otro programa",)]
+
+
+def test_the_real_reason_is_told_when_sqlite_ends_the_transaction_by_itself(tmp_path):
+    with ProjectStore(tmp_path / "p.fsal") as s:
+        with pytest.raises(sqlite3.OperationalError, match="disk is full"):
+            with s.transaction():
+                s.add_area("Una")
+                s._conn.execute("ROLLBACK")  # what SQLite does on a full disk
+                raise sqlite3.OperationalError("database or disk is full")
+        s.add_area("Otra")
+        assert [a.name for a in s.load().areas] == ["Otra"]
+
+
+def test_a_group_that_changes_nothing_leaves_nothing_to_save(tmp_path):
+    with ProjectStore(tmp_path / "p.fsal", autosave=False) as s:
+        with s.transaction():
+            s.load()
+        assert s.dirty is False

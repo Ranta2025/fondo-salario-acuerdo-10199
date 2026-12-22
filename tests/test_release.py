@@ -47,3 +47,11 @@ def test_only_the_notes_of_that_version_are_used(release):
     assert release.notes("1.0.0", changelog) == "- Viejo"
     with pytest.raises(SystemExit, match="no notes for 1.2.0"):
         release.notes("1.2.0", changelog)
+    with pytest.raises(SystemExit, match="no notes"):
+        release.notes("1.1.0", "## 1.1.0-beta\n\n- Prueba\n")
+
+
+def test_an_older_version_is_never_marked_as_the_latest(release):
+    assert release.is_latest("v0.10.0", ["v0.9.0", "v0.2.1"]) and release.is_latest("v0.4.0", [])
+    assert not release.is_latest("v0.3.0", ["v0.4.0"])
+    assert release.is_latest("v0.4.0", ["prueba", "v0.3.0"])

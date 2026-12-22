@@ -129,6 +129,15 @@ def _read(response) -> bytes:
         raise ConnectionError(str(error)) from error
 
 
+def _announced_size(response) -> int | None:
+    """Size of the whole file according to the server; None if it does not say."""
+    if response.status == 206:
+        total = (response.headers.get("Content-Range") or "").rpartition("/")[2]
+    else:
+        total = response.headers.get("Content-Length") or ""
+    return int(total) if total.isdigit() else None
+
+
 def _receive(
     release: Release, partial: Path, progress: Callable[[float], None], cancelled: threading.Event | None
 ) -> bool:
@@ -138,12 +147,16 @@ def _receive(
         partial.unlink()
         size = 0
     resumed = size > 0
+    farthest = size  # receiving again what had already arrived is not progress
     failures = 0
     while size < release.size:
         try:
             with _open(release.url, {"Range": f"bytes={size}-"} if size else None) as response:
                 if size and response.status != 206:
                     size = 0  # the server cannot resume: start again
+                if _announced_size(response) not in (None, release.size):
+                    partial.unlink(missing_ok=True)
+                    raise UpdateError(DAMAGED)  # not the published file: asking again would not change it
                 with partial.open("ab" if size else "wb") as file:
                     while chunk := _read(response):
                         if cancelled is not None and cancelled.is_set():
@@ -152,7 +165,8 @@ def _receive(
                         if size > release.size:
                             break
                         file.write(chunk)
-                        failures = 0
+                        if size > farthest:
+                            farthest, failures = size, 0
                         progress(min(size / release.size, 0.99))
         except urllib.error.HTTPError as error:
             error.close()

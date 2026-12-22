@@ -385,3 +385,19 @@ def test_semicolon_csv_with_decimal_commas_is_read_by_its_titles(tmp_path):
     result = read_structure(path)
     assert result.errors == []
     assert (result.rows[0].area, result.rows[0].salary) == ("Dir, Oficina, Archivo", D("1234.50"))
+
+
+def test_writing_the_data_sheets_does_not_read_the_whole_sheet_for_every_row(monkeypatch):
+    from openpyxl import Workbook
+    from openpyxl.worksheet.worksheet import Worksheet
+
+    from fondo_salario.importers.table import append_row
+
+    scans = []
+    real = Worksheet.max_row.fget
+    monkeypatch.setattr(Worksheet, "max_row", property(lambda ws: scans.append(1) or real(ws)))
+    sheet = Workbook().active
+    for row in range(50):
+        append_row(sheet, [f"=nombre {row}", row])
+    assert scans == []
+    assert sheet["A50"].value == "=nombre 49" and sheet["A50"].data_type == "s"

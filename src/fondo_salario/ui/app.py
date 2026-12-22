@@ -684,7 +684,18 @@ def main(argv: list[str] | None = None) -> int:
         return run_installer(args[1:])
     instance = SingleInstance(app_data_dir())
     if not instance.acquire():
-        if not instance.show_the_open_one():
+        shown = instance.show_the_open_one()
+        if args:  # never leave the user in front of another project believing it is the one they asked for
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showwarning(
+                APP_TITLE,
+                f"El programa ya está abierto con otro proyecto, así que no se abrió:\n{args[0]}\n\n"
+                "Use «Cargar proyecto…» en la ventana que ya está abierta.",
+            )
+            root.destroy()
+            return 1
+        if not shown:
             root = tk.Tk()
             root.withdraw()
             messagebox.showinfo(APP_TITLE, "El programa ya está abierto. Búsquelo en la barra de tareas.")

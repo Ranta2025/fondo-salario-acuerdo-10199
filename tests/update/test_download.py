@@ -20,6 +20,7 @@ class Server:
         self.status = 200
         self.ranges = True
         self.cut_first = 0  # bytes sent before dropping the first connection
+        self.cut_always = 0  # the same in every connection
         self.seen = []
         outer = self
 
@@ -30,6 +31,8 @@ class Server:
             def do_GET(self):
                 wanted = self.headers.get("Range")
                 outer.seen.append(wanted)
+                if len(outer.seen) > 50:
+                    outer.status = 404  # a test that loops for ever must fail instead of hanging
                 if outer.status != 200:
                     self.send_response(outer.status)
                     self.end_headers()
@@ -48,6 +51,8 @@ class Server:
                 self.end_headers()
                 if outer.cut_first:
                     part, outer.cut_first = part[: outer.cut_first], 0
+                if outer.cut_always:
+                    part = part[: outer.cut_always]
                 self.wfile.write(part)
 
         self.http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -139,3 +144,18 @@ def test_a_release_without_manifest_is_explained(server):
     server.status = 404
     with pytest.raises(UpdateError, match="versiones publicadas"):
         fetch_release(server.url)
+
+
+@pytest.mark.parametrize("ranges", [True, False])
+def test_a_published_file_shorter_than_announced_ends_with_an_error(server, tmp_path, ranges):
+    server.body, server.ranges = BODY[:-10], ranges
+    with pytest.raises(UpdateError, match="dañada"):
+        download(release(server), tmp_path)
+    assert len(server.seen) == 1 and list(tmp_path.iterdir()) == []
+
+
+def test_receiving_the_same_bytes_again_and_again_is_not_progress(server, tmp_path):
+    server.ranges, server.cut_always = False, 70_000  # it cannot resume and always cuts at the same place
+    with pytest.raises(UpdateError, match="Se cortó"):
+        download(release(server), tmp_path)
+    assert len(server.seen) == module.ATTEMPTS
