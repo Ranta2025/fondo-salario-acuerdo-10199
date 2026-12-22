@@ -1,6 +1,6 @@
 # Specification: salary-fund payment app (Acuerdo 10199/2025)
 
-Offline desktop app (Python 3.10+, tkinter, SQLite, openpyxl) that distributes the
+Local desktop app (Python 3.10+, tkinter, SQLite, openpyxl; internet only to update itself) that distributes the
 unexecuted salary fund among workers of a budgeted unit and exports the evidence to Excel.
 
 Legal context: Acuerdo 10199 of the Council of Ministers (Gaceta Oficial Extraordinaria No. 45,
@@ -26,6 +26,7 @@ src/fondo_salario/
   export/excel_report.py
   importers/table.py       # fixed import/export structure, template, add-only plans
   ui/                      # tkinter; logic in presenters/view-models testable without a display
+  update/{manifest,download,install}.py   # releases from GitHub, no tkinter
   __main__.py              # python -m fondo_salario
 tests/
 ```
@@ -148,9 +149,29 @@ One predefined structure, identical to the tables of the program; the file must 
   `App` sets the window/taskbar icon (`iconphoto` with the PNG and, on Windows, `iconbitmap` with the ICO) from
   `asset_path`, which resolves the package folder or PyInstaller's `_MEIPASS`.
 - Palette and ttk styles are centralized in `ui/theme.py`: warm cream background, deep teal primary, amber accent,
-  keeping the existing layout, spacing and fonts. `app.py` re-exports the colour names and `apply_style` used by the
-  widgets and tests.
+  with sizes that follow the text size (iteration 11).
 - The complete end-user manual is `docs/GUIA_DE_USO.md`; `packaging/build_guide.py` renders it to
   `docs/Guia_de_uso.pdf` with the palette. The Windows package includes `Guia de uso.pdf` next to `LEEME.txt` and the
   PyInstaller build bundles the assets (`--add-data`, and `--icon` in the Windows workflow).
 - Local untracked working folders: `documentos/` (reference documents) and `proyectos/` (`.fsal` samples/backups).
+
+## Comfort, safety and updates (iteration 11)
+- `ui/app.py` is only the window; each step lives in `ui/tabs/`, shared pieces in `ui/widgets.py`, field parsing in
+  `ui/values.py`. Bars wrap to a second line instead of cutting buttons (`FlowBar`); lists keep selection, open areas
+  and position after a change.
+- Text size: `ui/preferences.py` (`preferencias.json`), limited to the sizes that leave room for the tables on the
+  screen (`theme.text_sizes_that_fit`).
+- Every user action is one transaction and one undo step (`Controller._action`, 30 steps, in memory).
+- `persistence/safety.py`: one copy per day and project in `<app data dir>/copias`, the last 20. If the app's own project
+  cannot be read it is renamed (`-dañado-…`), never deleted, and the newest copy is used.
+- Amounts: `domain/money.py` reads «15,000» as fifteen thousand; the form and the import share the limits in `models.py`.
+- One window at a time (`ui/system.SingleInstance`). Unexpected failures are explained and written to `errores.log`.
+- Updates: `https://github.com/<repo>/releases/latest/download/update.json` with `version`, `url`, `sha256`, `size` and
+  `notes`. **Installed programs depend on this file name, its keys, the package layout** (`FondoSalario/` with
+  `FondoSalario.exe` and `_internal/`) **and `--apply-update FOLDER PROGRAM PID`** in the new executable. Packages are
+  accepted only over HTTPS from this repository's releases and with the published SHA-256.
+- The downloaded version installs itself: it waits for the old process, copies next to the old files, swaps by renaming
+  and puts the old version back on any failure. Other files in the folder are left alone. `packaging/test_update.ps1`
+  exercises this in CI with the real executable.
+- `packaging/release.py` checks tag == `__version__` and writes `update.json` from `CHANGELOG.md`; the release is a draft
+  until both files are uploaded.

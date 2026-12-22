@@ -1,6 +1,6 @@
 # Fondo de salario — Acuerdo 10199/2025
 
-Aplicación de escritorio, **local y sin conexión**, para repartir el fondo de salario no ejecutado entre
+Aplicación de escritorio, **local** (solo usa internet para actualizarse), para repartir el fondo de salario no ejecutado entre
 los trabajadores de una unidad presupuestada y exportar la evidencia de los cálculos a Excel.
 
 El [Acuerdo 10199](https://www.mfp.gob.cu/noticia/919) (Gaceta Oficial Extraordinaria No. 45, 11/08/2025) permite
@@ -47,7 +47,7 @@ Los pesos (25/40/20/15) y las escalas por defecto siguen el documento «Rafelito
    puede cambiarlo si trabajó otra cantidad de días. Si cambia los meses a pagar o los días esperados por mes,
    los trabajadores que siguen en el valor por defecto se actualizan solos; los que ajustó a mano se respetan.
    Por defecto entran **sin derecho a cobro**: el derecho es solo para quienes asumen las tareas de una plaza
-   vacante. Márcalo con «Dar derecho a cobro» (puedes seleccionar varios a la vez) o quítalo con «Quitar derecho a cobro».
+   vacante. Márcalo con «Dar derecho a cobro» (puedes seleccionar varios a la vez) o quítalo con «Quitar derecho».
 4. **Resultados**: dos tablas de totales (áreas y cargos; trabajadores: cuántos hay, cuántos cobran, suma de
    coeficientes y monto repartido), el aviso de si cuadra y las observaciones. El detalle por área y por trabajador
    está en los pasos 2 y 3. Pulsa **Exportar a Excel** para generar el informe
@@ -61,13 +61,24 @@ Los pesos (25/40/20/15) y las escalas por defecto siguen el documento «Rafelito
 ### Vaciar los datos
 
 Para empezar de cero con una plantilla nueva: **Vaciar trabajadores** (paso 3) borra solo la lista de trabajadores, y
-**Vaciar todo** (paso 2) borra áreas, cargos y trabajadores. También están en el menú Archivo. Piden confirmación,
-no tocan los parámetros del paso 1 y, como todo cambio, se guardan al momento.
+**Vaciar todo** (paso 2) borra áreas, cargos y trabajadores. Están en «Más opciones» y en el menú
+Archivo. Piden confirmación, no tocan los parámetros del paso 1 y se pueden deshacer.
+
+### Deshacer y copias automáticas
+
+**↶ Deshacer** devuelve los últimos 30 cambios de la sesión. Además, cada día se guarda sola una copia del proyecto
+(las 20 últimas): **Archivo → Recuperar una copia automática…**.
+
+### Actualizar
+
+El botón **Actualizar** busca la última [release](../../releases/latest), la descarga (reanudable, con SHA-256
+comprobado) y la instala; si algo falla, vuelve la versión anterior. Los datos no se tocan. Funciona en el programa
+de Windows a partir de la 0.4.0.
 
 ### Importar desde Excel o CSV
 
-La importación usa **una estructura fija**, la misma de las tablas del programa. Pulsa **Guardar plantilla…** (pasos 2
-y 3, o menú Archivo) para obtener un Excel con las hojas y los títulos correctos:
+La importación usa **una estructura fija**, la misma de las tablas del programa. Pulsa **Más opciones → Guardar una
+plantilla de Excel vacía…** (pasos 2 y 3, o menú Archivo) para obtener un Excel con las hojas y los títulos correctos:
 
 | Hoja | Columnas (primera fila, sin cambiar los títulos) |
 |---|---|
@@ -112,7 +123,6 @@ Si todavía no tienes la carpeta:
 ```bash
 git clone https://github.com/Ranta2025/fondo-salario-acuerdo-10199.git
 cd fondo-salario-acuerdo-10199
-git switch feat/fondo-salario-app    # el código vive en esta rama hasta que se fusione en main
 ./abrir.sh
 ```
 
@@ -136,7 +146,7 @@ python3 -m venv .venv
 **3. Comprobar que todo funciona**
 
 ```bash
-.venv/bin/pytest                # 100+ pruebas; las de la ventana se saltan si no hay pantalla
+.venv/bin/pytest                # 300+ pruebas; las de la ventana se saltan si no hay pantalla
 xvfb-run -a .venv/bin/pytest    # (opcional) con una pantalla virtual, para ejecutarlas todas
 .venv/bin/ruff check src tests
 ```
@@ -168,13 +178,23 @@ Cada subida al repositorio compila la aplicación en un Windows real con GitHub 
 Se descarga desde la última [release](../../releases/latest) (o desde *Actions → artefacto FondoSalario-windows*).
 
 1. Extrae **toda** la carpeta del `.zip` (clic derecho → Extraer todo).
-2. Abre la carpeta `FondoSalario` y haz doble clic en `FondoSalario.exe`. No necesita instalación ni internet.
+2. Abre la carpeta `FondoSalario` y haz doble clic en `FondoSalario.exe`. No necesita instalación ni internet (salvo para actualizarse).
    Junto al ejecutable van `LEEME.txt` y `Guia de uso.pdf`.
 
 Se entrega como carpeta y no como un único `.exe` porque los ejecutables de un solo archivo sin firmar son
 borrados con frecuencia por el antivirus. Aun así, al no estar firmado digitalmente, Windows puede mostrar
 SmartScreen (*Más información → Ejecutar de todas formas*); `packaging/LEEME.txt`, incluido en el zip,
 explica qué hacer si el antivirus lo pone en cuarentena.
+
+### Publicar una versión
+
+1. Sube `__version__` en `src/fondo_salario/__init__.py` y escribe qué cambió en `CHANGELOG.md`: ese texto es el que se
+   lee en «Actualizar el programa».
+2. Fusiona en `main` y sube la etiqueta: `git tag v0.4.0 && git push origin v0.4.0`.
+
+GitHub Actions comprueba que la etiqueta y la versión coincidan, compila, prueba el programa y una actualización real en
+Windows, y publica la release con `FondoSalario-windows.zip` y `update.json`. No cambies el nombre de esos dos archivos:
+los programas instalados los buscan ahí.
 
 ## Desarrollo
 
@@ -185,7 +205,8 @@ ruff check src tests
 ```
 
 Estructura: `domain` (reglas de cálculo, sin dependencias), `persistence` (SQLite), `export` (Excel y Word),
-`importers`, `ui` (tkinter; `theme.py` paleta de colores) y `assets/` (icono). `docs/` tiene `SPEC.md`, la guía
+`importers`, `update` (buscar, descargar e instalar versiones), `ui` (tkinter; una pestaña por archivo en `tabs/`,
+`theme.py` paleta de colores) y `assets/` (icono). `docs/` tiene `SPEC.md`, la guía
 de uso (`GUIA_DE_USO.md` y `Guia_de_uso.pdf`); `packaging/` tiene `LEEME.txt` y los scripts de build del icono y
 de la guía. En la copia de trabajo local, `documentos/` guarda los documentos de referencia (`.docx`, `.xlsx`) y
 `proyectos/` los archivos `.fsal` de ejemplo o respaldo; ambas están fuera de git.

@@ -599,15 +599,12 @@ def test_an_unreadable_pointer_falls_back_to_the_apps_own_project(default_app):
 
 
 def test_a_project_still_loads_when_the_pointer_cannot_be_written(default_app, tmp_path, monkeypatch):
-    import shutil
-
     start, data = default_app
     current = tmp_path / "la-de-abuela.fsal"
     with ProjectStore(current) as store:
         store.add_area("Abuela")
     window = start()
-    shutil.rmtree(data)
-    data.write_text("no es una carpeta", encoding="utf-8")  # writing the pointer now fails
+    (data / "proyecto.txt").mkdir()  # writing the pointer now fails
     monkeypatch.setattr(app_module.filedialog, "askopenfilename", lambda *a, **k: str(current))
     window.ask_open_project()
     assert window.project_path == current

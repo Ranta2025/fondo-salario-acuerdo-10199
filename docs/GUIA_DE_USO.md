@@ -19,9 +19,22 @@ una indicación y el programa avisa cuando algo falta o no cuadra.
 - Calcula el **coeficiente** de cada trabajador (responsabilidad, contribución, tiempo laborado y
   antigüedad) y el **monto que le corresponde**.
 - Muestra los resultados y los **exporta para imprimir** en Excel y en Word (diagnóstico para firmar).
-- Funciona **sin conexión a internet** y guarda todo en su propia computadora.
+- Funciona **sin conexión a internet** y guarda todo en su propia computadora. Solo usa internet para buscar
+  versiones nuevas del programa.
 - Se organiza en **cuatro pasos** que se recorren en orden: Parámetros, Áreas y cargos, Trabajadores y
-  Resultados. Abajo hay botones **‹ Anterior** y **Siguiente ›** para moverse entre ellos.
+  Resultados. Abajo hay dos botones que dicen a qué paso llevan. Un **✓** en la pestaña indica que ese
+  paso ya está listo.
+
+### Lo que siempre está a la vista
+
+| Botón | Para qué sirve |
+|---|---|
+| **Cargar proyecto…** | Abrir un proyecto que ya tiene (`.fsal`) |
+| **Guardar una copia…** | Hacer una copia de seguridad, por ejemplo en una memoria USB |
+| **↶ Deshacer** | Volver atrás el último cambio. Puede pulsarlo varias veces |
+| **Letra −** y **Letra +** | Hacer la letra más pequeña o más grande |
+| **Ayuda** | Abrir esta guía (también con la tecla F1) |
+| **Actualizar** | Buscar e instalar una versión nueva del programa |
 
 ## 2. Cómo abrir la aplicación
 
@@ -49,8 +62,8 @@ tiene `LEEME.txt` y esta guía (`Guia de uso.pdf`).
 La aplicación trabaja siempre con **un solo proyecto**. No hace falta crear nada al empezar:
 
 - La primera vez crea el proyecto sola y lo abre directamente.
-- **Cada cambio se guarda al momento**: no espere a pulsar Guardar ni le preguntará al cerrar. En la barra de
-  arriba del todo siempre verá **«✓ Todo guardado»** con el nombre del proyecto.
+- **Cada cambio se guarda al momento**: no hace falta pulsar Guardar y al cerrar no le preguntará nada. Abajo,
+  en el centro, siempre verá **«✓ Todo guardado»** con el nombre del proyecto.
 - Al abrir el programa de nuevo vuelve exactamente al mismo proyecto, con todos los datos.
 
 ### Dónde vive el proyecto
@@ -59,6 +72,8 @@ La aplicación trabaja siempre con **un solo proyecto**. No hace falta crear nad
   `C:\Users\<usuario>\AppData\Roaming\FondoSalario`). Allí están `fondo-de-salario.fsal` (el proyecto) y
   `proyecto.txt` (la nota de qué proyecto usar).
 - **Linux:** `~/.local/share/fondo-salario/`.
+
+En esa misma carpeta están las copias automáticas (`copias`) y sus preferencias, como el tamaño de la letra.
 
 El archivo `.fsal` contiene toda la información. Es pequeño y se puede copiar a una memoria o enviar para
 respaldo.
@@ -74,9 +89,25 @@ Si ya usaba la aplicación antes y tiene un archivo `.fsal` (por ejemplo `fondo-
 Si el archivo recordado se mueve, se borra o no se puede abrir, el programa se lo indica y vuelve a su
 proyecto propio. Puede cargar otro cuando quiera; el último que cargue es el que queda en uso.
 
+### Si se equivoca: Deshacer
+
+Pulse **↶ Deshacer** y el último cambio vuelve atrás: un trabajador borrado, un cargo mal corregido, una
+importación o incluso haber vaciado todo. Puede deshacer hasta 30 cambios, uno por uno, mientras no cierre el
+programa.
+
+### Copias automáticas
+
+Cada día que abre el programa, este guarda solo una copia del proyecto y conserva las 20 últimas. Para volver a
+una de ellas: **Archivo → Recuperar una copia automática…** y elija la copia por su fecha. Si no era la que
+buscaba, pulse **↶ Deshacer**. Si el archivo del proyecto se daña, el programa recupera la última copia sin que
+usted haga nada.
+
+Las copias automáticas están en la misma computadora: haga también, de vez en cuando, una copia en una memoria
+USB.
+
 ### Guardar una copia de seguridad
 
-**Archivo → Guardar una copia…** (o el botón **Guardar una copia**) guarda una copia completa del proyecto
+**Archivo → Guardar una copia…** (o el botón **Guardar una copia…**) guarda una copia completa del proyecto
 en otro archivo `.fsal`. Sirve para:
 
 - hacer una copia de seguridad en una memoria o pendrive;
@@ -89,16 +120,19 @@ No existe un botón «proyecto nuevo» a propósito: siempre se trabaja sobre el
 nuevo:
 
 1. Guarde una copia con **Guardar una copia…** si quiere conservar el período anterior.
-2. Use **Vaciar trabajadores** (en el Paso 3 o en el menú Archivo) para borrar solo la lista de trabajadores,
-   o **Vaciar todo** (Paso 2 o menú Archivo) para borrar áreas, cargos y trabajadores.
-3. Las dos opciones piden confirmación antes de borrar. **Los parámetros del Paso 1 no se borran.**
+2. En el menú **Archivo**, use **Vaciar trabajadores…** para borrar solo la lista de trabajadores, o **Vaciar
+   áreas, cargos y trabajadores…** para borrarlo todo. También están en **Más opciones**, en los Pasos 3 y 2.
+3. Las dos opciones piden confirmación antes de borrar y se pueden **deshacer**. **Los parámetros del Paso 1 no
+   se borran.**
 
-> **Privacidad:** todo queda en su computadora. La aplicación no se conecta a internet y no envía datos a
-> ningún sitio.
+> **Privacidad:** todo queda en su computadora. La aplicación solo se conecta a internet para preguntar si hay
+> una versión nueva y descargarla; nunca envía sus datos a ningún sitio.
 
 ## 4. Paso 1 — Parámetros
 
-Aquí se definen las reglas del reparto para la unidad.
+Aquí se escribe el dinero que se va a repartir y el período. Al lado, **Cómo va el trabajo** resume los cuatro
+pasos y dice qué falta. Los pesos y las escalas casi nunca se cambian: están guardados detrás del botón **Ver los
+pesos y escalas del reglamento**.
 
 | Campo | Qué significa | Valor inicial |
 |---|---|---|
@@ -118,8 +152,10 @@ Aquí se definen las reglas del reparto para la unidad.
   significa «hasta 5 años nota 1, de 6 a 10 nota 2…».
 - El botón **Usar los valores del nuevo reglamento** rellena los pesos y las escalas del documento
   «Rafelito 3» sin tocar el monto ni los meses.
+- El monto se puede escribir como `15000`, `15,000` o `15,000.50`: el programa entiende quince mil en todos los
+  casos.
 - Los cambios del Paso 1 se aplican solos al cambiar de pestaña, o al pulsar **Guardar** / Ctrl+S.
-- **Días de los trabajadores:** al cambiar *Meses a pagar* o *Días esperados por mes*, la columna **Días** de
+- **Días de los trabajadores:** al cambiar «Meses a pagar» o «Días esperados por mes», la columna **Días** de
   los trabajadores que están en el valor por defecto se actualiza sola con la nueva multiplicación
   (meses × días esperados por mes). Los días que usted haya puesto a mano en un trabajador se respetan.
 
@@ -127,16 +163,16 @@ Aquí se definen las reglas del reparto para la unidad.
 
 Las áreas son las dependencias o grupos de la unidad; los cargos son las plazas de cada área.
 
-1. Pulse **Nueva área** y escriba el nombre.
-2. Seleccione el área y pulse **Agregar cargo**. En cada cargo escriba:
+1. Pulse **+ Nueva área** y escriba el nombre. No puede haber dos áreas con el mismo nombre.
+2. Seleccione el área y pulse **+ Agregar cargo**. En cada cargo escriba:
    - **Aprobadas:** total de plazas aprobadas del cargo.
    - **Vacantes:** plazas vacantes que se van a repartir.
    - **Temporales:** plazas temporalmente vacantes.
    - **Vacantes a distribuir:** cuántas de las vacantes entran al reparto. Si se deja vacío se usan todas.
    - **Salario:** salario mensual de la plaza.
    - **Meses:** meses de salario no ejecutados de ese cargo.
-3. Use **Renombrar área**, **Editar cargo** o **Eliminar** (con doble clic también se edita). No se puede
-   eliminar un área que todavía tenga trabajadores.
+3. Haga clic en un área o en un cargo y pulse **Editar** o **Eliminar**. Con doble clic en un cargo también se
+   edita. No se puede eliminar un área que todavía tenga trabajadores.
 4. La tabla muestra cada cargo con su **monto inejecutado**, y cada área con su **% del total** y su
    **monto a pagar**. Abajo hay una fila **TOTAL** con la suma de todas las columnas (excepto los meses).
 
@@ -146,8 +182,8 @@ al **monto real** del Paso 1. Si no hay fondo no ejecutado, todos los montos dan
 
 ### Importar áreas y cargos desde Excel o CSV
 
-- Pulse **Importar Excel/CSV…** (o **Archivo → Guardar plantilla de importación…** para obtener una plantilla
-  vacía). La hoja se llama **«Áreas y cargos»** y la primera fila debe tener exactamente estos títulos:
+- Pulse **Importar desde Excel…**. Para obtener una plantilla vacía: **Más opciones → Guardar una plantilla de
+  Excel vacía…**. La hoja se llama **«Áreas y cargos»** y la primera fila debe tener exactamente estos títulos:
   **Área · Cargo · Aprobadas · Vacantes · Temporales · Vacantes a distribuir · Salario · Meses**.
 - Una fila solo con el área crea el área sin cargos.
 - La importación **solo agrega lo nuevo**: un cargo que ya existe (misma área y cargo) no se toca.
@@ -158,7 +194,7 @@ al **monto real** del Paso 1. Si no hay fondo no ejecutado, todos los montos dan
 
 ## 6. Paso 3 — Trabajadores
 
-1. Con al menos un área creada, pulse **Agregar trabajador** y complete:
+1. Con al menos un área creada, pulse **+ Agregar** y complete:
    - **Nombre y apellidos** y **Carné de identidad**.
    - **Área**, **Cargo** (texto), **Grupo salarial** (romano I a XXV) y **Antigüedad** en años.
    - **Días trabajados en el período:** aparece por defecto **Meses a pagar × Días esperados por mes**;
@@ -166,11 +202,12 @@ al **monto real** del Paso 1. Si no hay fondo no ejecutado, todos los montos dan
    - **Contribución:** 5 Excepcional, 4 Bueno, 3 Satisfactorio, 2 Regular o 1 Sin bonificación.
    - **Derecho a cobro:** marque la casilla solo si el trabajador asume las tareas de una plaza vacante.
 2. **Por defecto todos entran sin derecho a cobro y cobran 0.00.** Para darlo, seleccione uno o varios
-   trabajadores (con Ctrl o Mayús) y pulse **Dar derecho a cobro**; para quitarlo, **Quitar derecho a cobro**.
+   trabajadores (con Ctrl o Mayús) y pulse **Dar derecho a cobro**; para quitarlo, **Quitar derecho**.
 3. La lista está agrupada por área: al abrir un área se ve cada trabajador con su coeficiente y su monto, y
    en la fila del área la **suma de coeficientes** y el **monto a cobrar** de todo el grupo.
-4. Puede **Buscar** por nombre o carné, filtrar por **Mostrar** (área) y por **Derecho a cobro**, y usar
-   **Vaciar trabajadores** para borrar solo la lista de trabajadores.
+4. Puede **Buscar** por nombre o carné (no importan los acentos), elegir un **Área** y **Mostrar** solo a los
+   que tienen o no derecho a cobro. **Ver todos** quita los filtros.
+5. **Eliminar** borra los trabajadores seleccionados; si se equivoca, **↶ Deshacer** los devuelve.
 
 ### Importar trabajadores desde Excel o CSV
 
@@ -180,7 +217,7 @@ al **monto real** del Paso 1. Si no hay fondo no ejecutado, todos los montos dan
 - Importe **primero «Áreas y cargos»** y después «Trabajadores»: cada trabajador debe estar en un área que ya
   exista.
 - **Solo agrega lo nuevo:** un trabajador que ya existe (mismo carné o mismo nombre) no se cambia nunca.
-- Si **Días** queda vacío se usa *Meses a pagar × Días esperados por mes* de Parámetros; si trae un valor, se
+- Si **Días** queda vacío se usa «Meses a pagar × Días esperados por mes» de Parámetros; si trae un valor, se
   respeta.
 - **Grupo:** número romano de I a XXV. **Antigüedad:** años (entero 0–60). **Contribución:** entero 1 a 5.
   **Derecho a cobro:** Sí o No (si queda vacío, No). El carné se guarda como texto para no perder ceros a la
@@ -192,9 +229,9 @@ al **monto real** del Paso 1. Si no hay fondo no ejecutado, todos los montos dan
 
 El Paso 4 muestra todo lo que hay que revisar antes de entregar:
 
-- **Totales de áreas y cargos:** aprobadas, vacantes, temporales, a distribuir, monto inejecutado, % del total
+- **Áreas y cargos:** aprobadas, vacantes, temporales, a distribuir, monto inejecutado, % del total
   y monto a pagar.
-- **Totales de trabajadores:** cuántos hay, cuántos tienen derecho a cobro, cuántos cobran, suma de
+- **Trabajadores:** cuántos hay, cuántos tienen derecho a cobro, cuántos cobran, suma de
   coeficientes y monto a cobrar.
 - **Resumen del reparto:** `A distribuir`, `Repartido`, `Cobran X de Y` y el veredicto:
   - **✓ Cuadra** cuando lo repartido coincide con el monto real;
@@ -206,8 +243,8 @@ El Paso 4 muestra todo lo que hay que revisar antes de entregar:
 
 ### Exportar a Excel (para imprimir)
 
-Pulse **Exportar a Excel…** (también en la barra superior o en **Archivo → Exportar a Excel…**). El archivo
-`.xlsx` que se guarda trae:
+Pulse **Exportar a Excel…** (también en **Archivo → Exportar a Excel…**). Al terminar, el programa pregunta si
+desea abrirlo. El archivo `.xlsx` que se guarda trae:
 
 1. **Hoja 1 - Montos por área:** cada cargo, sus vacantes, salario, meses, monto inejecutado, porcentaje y
    monto a pagar, con totales generales y comprobación de que los porcentajes suman 100.
@@ -252,15 +289,35 @@ más de 0.00. Si todavía no hay monto o beneficiados, el programa lo avisa ante
 6. **Monto del trabajador:** `coeficiente ÷ suma de coeficientes de su área × monto del área`, redondeado al
    centavo con el mayor resto para que el área reparta exactamente su monto.
 
-## 9. Preguntas frecuentes y problemas
+## 9. Actualizar el programa
+
+Cuando hay una versión nueva y la computadora tiene internet, el botón **Actualizar** cambia de color y dice
+**Versión nueva**. Para instalarla:
+
+1. Pulse el botón. Verá qué trae la versión nueva.
+2. Pulse **Descargar e instalar** y espere a que se llene la barra. Si se corta internet, pulse **Seguir con la
+   descarga**: continúa desde donde quedó.
+3. Cuando el programa lo pregunte, pulse **Aceptar**. Se cierra, se instala y se abre solo con la versión nueva.
+
+**Sus datos no se tocan**: el proyecto y las copias están en otra carpeta. Si algo falla durante la instalación, se
+vuelve a abrir la versión que tenía.
+
+Si en lugar de eso aparece **Abrir la página de descarga**, el programa no puede escribir en la carpeta donde está
+(por ejemplo, «Archivos de programa»): descargue el `.zip` y extráigalo como la primera vez.
+
+> La primera versión que se actualiza sola es la **0.4.0**. Si tiene una anterior, descargue esta una vez a mano;
+> al abrirla encontrará su proyecto de siempre.
+
+## 10. Preguntas frecuentes y problemas
 
 **¿Tengo que crear un proyecto nuevo cada vez?**
 No. La aplicación usa siempre un solo proyecto y lo abre sola. Para otro período guarde una copia y use
-**Vaciar trabajadores** o **Vaciar todo**.
+las opciones de vaciar del menú **Archivo**.
 
 **Abrí la aplicación y aparece un proyecto vacío. ¿Perdí mis datos?**
-No. Si antes cargó un proyecto, el programa lo recuerda; pero si el archivo se movió o borró, vuelve a su
-proyecto propio. Pulse **Cargar proyecto…** y elija su `.fsal`. Sus datos siguen en el archivo.
+No. Si antes cargó un proyecto, el programa lo recuerda; pero si el archivo no está (por ejemplo, porque estaba
+en una memoria USB que no está conectada), le avisa y abre su proyecto propio. Conecte la memoria y vuelva a
+abrir el programa, o pulse **Cargar proyecto…** y elija su `.fsal`. Sus datos siguen en el archivo.
 
 **Cobran 0.00 todos los trabajadores.**
 Revise el Paso 4 y las observaciones: probablemente falte el **monto real a distribuir** (Paso 1), que los
@@ -278,7 +335,7 @@ tengan días puestos a mano quedan como están; cámbielos uno a uno si hace fal
 
 **El archivo de importación no se acepta.**
 El mensaje dice qué columna falta o qué fila tiene el problema. Compruebe que la primera fila tenga los
-títulos exactos de la plantilla (**Guardar plantilla**) y que los nombres de las hojas sean «Trabajadores» y
+títulos exactos de la plantilla (**Más opciones → Guardar una plantilla de Excel vacía…**) y que los nombres de las hojas sean «Trabajadores» y
 «Áreas y cargos». Importe primero las áreas y cargos.
 
 **No puedo guardar el Excel o el Word.**
@@ -290,10 +347,15 @@ Abra el Excel exportado o el Diagnóstico en Word y use Archivo → Imprimir. La
 A4 horizontal ajustadas al ancho. La hoja **Totales** es la que reproduce la pantalla de Resultados.
 
 **Se ve pequeño o es incómodo.**
-La letra es grande a propósito y la ventana se maximiza al abrir. Use los botones **‹ Anterior** y
-**Siguiente ›** o las pestañas para moverse.
+Pulse **Letra +** hasta que lea con comodidad; el programa recuerda el tamaño.
 
-## 10. Lista de comprobación antes de entregar
+**Borré algo por error.**
+Pulse **↶ Deshacer**. Si ya cerró el programa, use **Archivo → Recuperar una copia automática…**.
+
+**Dice que el programa ya está abierto.**
+Solo se puede abrir una vez, para que dos ventanas no se pisen los datos. Búsquelo en la barra de tareas.
+
+## 11. Lista de comprobación antes de entregar
 
 1. **Paso 1:** monto real a distribuir, meses y días esperados; pesos que suman 1.00; escalas revisadas
    según el reglamento de la unidad.
